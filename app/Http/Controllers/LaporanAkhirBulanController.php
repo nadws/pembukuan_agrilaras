@@ -207,6 +207,7 @@ class LaporanAkhirBulanController extends Controller
             'bankProjectExclusions' => $this->exclusionRows('bank_project'),
             'kodeAkun' => $kodeAkun,
             'kodeAkunPenjualan' => $kodeAkunPenjualan,
+            'telur' => $this->ringkasanTelur($startDate, $currentCutoff),
             'kecualiPenarikanText' => implode("\n", array_map(fn($pola) => trim(str_replace('%', '', $pola)), $this->effectiveExclusions('penarikan'))),
             'kecualiPenjualanText' => implode("\n", array_map(fn($pola) => trim(str_replace('%', '', $pola)), $this->effectiveExclusions('penjualan'))),
         ]);
@@ -752,6 +753,211 @@ class LaporanAkhirBulanController extends Controller
             ->groupBy('a.id_akun_perkiraan', 'a.kode_perkiraan', 'a.nama')->orderBy('a.kode_perkiraan')->get()
             ->map(function ($row) { $row->debit = (float) $row->debit; $row->kredit = (float) $row->kredit; $row->total = $row->debit - $row->kredit; return $row; })
             ->filter(fn ($row) => $row->debit != 0 || $row->kredit != 0)->values();
+    }
+
+    // Ringkasan telur format laporan kepala akunting: stok kg, penjualan, cash in flow, HPP & modal per kg.
+    // Setiap angka memakai query yang sama dengan halaman detail (detailTelur) agar bisa ditelusuri.
+    private function ringkasanTelur(Carbon $start, Carbon $end): array
+    {
+        $from = $start->toDateString();
+        $to = $end->toDateString();
+
+        $produksi = (float) $this->produksiTelurQuery($from, $to)->sum('s.kg');
+        $penjualan = $this->invoiceTelurQuery($from, $to)
+            ->groupBy('p.id_produk_telur', 'p.nm_telur')->orderBy('p.id_produk_telur')
+            ->selectRaw('p.id_produk_telur, p.nm_telur, SUM(i.kg) as kg, SUM(i.total_rp) as rp')->get()
+            ->filter(fn ($row) => (float) $row->kg != 0)->values();
+
+        $perAkunKasBank = fn ($query) => $query
+            ->groupBy('a.id_akun_perkiraan', 'a.kode_perkiraan', 'a.nama')->orderBy('a.kode_perkiraan')
+            ->selectRaw("a.id_akun_perkiraan, a.kode_perkiraan, a.nama, a.nama LIKE 'Kas%' as kas, SUM(j.debit - j.kredit) as total")->get()
+            ->filter(fn ($row) => (float) $row->total != 0)->values();
+        $tunai = $perAkunKasBank($this->telurJurnalQuery('tunai', $from, $to));
+        $penerimaan = $perAkunKasBank($this->telurJurnalQuery('penerimaan', $from, $to));
+        $piutang = (float) $this->telurJurnalQuery('piutang', $from, $to)->sum(DB::raw('j.debit - j.kredit'));
+
+        $hpp = (float) $this->telurJurnalQuery('hpp', $from, $to)->sum(DB::raw('j.debit - j.kredit'));
+        $operasional = (float) $this->telurJurnalQuery('operasional', $from, $to)->sum(DB::raw('j.debit - j.kredit'));
+        $penyusutan = (float) $this->telurJurnalQuery('penyusutan', $from, $to)->sum(DB::raw('j.debit - j.kredit'));
+        $biayaTanpaSusut = $hpp + $operasional;
+
+        $saldoAwal = (float) $this->stokTelurRows($start->copy()->subDay()->toDateString())->sum('kg');
+        $saldoAkhir = (float) $this->stokTelurRows($to)->sum('kg');
+        $totalJual = (float) $penjualan->sum('kg');
+        $cash = (float) $tunai->filter(fn ($row) => (int) $row->kas === 1)->sum('total');
+        $bank = (float) $tunai->filter(fn ($row) => (int) $row->kas !== 1)->sum('total');
+        $penerimaanTotal = (float) $penerimaan->sum('total');
+
+        return [
+            'saldo_awal' => $saldoAwal,
+            'produksi' => $produksi,
+            'penjualan' => $penjualan,
+            'total_jual' => $totalJual,
+            // Selisih opname, transfer, dan koreksi stok supaya saldo akhir = stok sistem.
+            'penyesuaian' => $saldoAkhir - ($saldoAwal + $produksi - $totalJual),
+            'saldo_akhir' => $saldoAkhir,
+            'tunai' => $tunai,
+            'cash' => $cash,
+            'bank' => $bank,
+            'piutang' => $piutang,
+            'total_penjualan' => $cash + $bank + $piutang,
+            'penerimaan' => $penerimaan,
+            'penerimaan_piutang' => $penerimaanTotal,
+            'cash_in_flow' => $cash + $bank + $penerimaanTotal,
+            'rp_jual' => (float) $penjualan->sum('rp'),
+            'harga_rata' => $totalJual > 0 ? (float) $penjualan->sum('rp') / $totalJual : 0,
+            'hpp' => $hpp,
+            'hpp_kg' => $produksi > 0 ? $hpp / $produksi : 0,
+            'operasional' => $operasional,
+            'biaya' => $biayaTanpaSusut,
+            'penyusutan' => $penyusutan,
+            'modal_kg' => $produksi > 0 ? $biayaTanpaSusut / $produksi : 0,
+            'modal_kg_susut' => $produksi > 0 ? ($biayaTanpaSusut + $penyusutan) / $produksi : 0,
+        ];
+    }
+
+    public function detailTelur(Request $request, string $jenis): View
+    {
+        $data = $request->validate([
+            'tgl1' => ['required', 'date_format:Y-m-d'],
+            'tgl2' => ['required', 'date_format:Y-m-d', 'after_or_equal:tgl1'],
+            'akun' => ['nullable', 'integer'],
+            'telur' => ['nullable', 'integer'],
+        ]);
+        $from = $data['tgl1'];
+        $to = $data['tgl2'];
+        $akun = $data['akun'] ?? null;
+        $telur = $data['telur'] ?? null;
+
+        $kolomJurnal = [['Tanggal', false], ['No Transaksi', false], ['Keterangan', false], ['Akun', false], ['Nominal (Debit - Kredit)', true]];
+        $barisJurnal = fn ($query) => $query->when($akun, fn ($q) => $q->where('a.id_akun_perkiraan', $akun))
+            ->orderBy('j.tanggal')->orderBy('j.nomor_transaksi')
+            ->get(['j.tanggal', 'j.nomor_transaksi', 'j.deskripsi', 'a.kode_perkiraan', 'a.nama', 'j.debit', 'j.kredit'])
+            ->map(fn ($r) => ['cells' => [$r->tanggal, $r->nomor_transaksi, $r->deskripsi, $r->kode_perkiraan . ' - ' . $r->nama, (float) $r->debit - (float) $r->kredit]]);
+        $kolomAkun = [['Kode Akun', false], ['Nama Akun', false], ['Total (Debit - Kredit)', true]];
+        $barisAkun = fn ($query) => $query->groupBy('a.id_akun_perkiraan', 'a.kode_perkiraan', 'a.nama')->orderBy('a.kode_perkiraan')
+            ->selectRaw('a.id_akun_perkiraan, a.kode_perkiraan, a.nama, SUM(j.debit - j.kredit) as total')->get()
+            ->map(fn ($r) => ['link' => ['jenis' => 'akun', 'akun' => $r->id_akun_perkiraan], 'cells' => [$r->kode_perkiraan, $r->nama, (float) $r->total]]);
+        $sumberJurnal = 'jurnal_perkiraan (batch jurnal aktif)';
+        $namaAkun = $akun ? DB::table('akun_perkiraan')->where('id_akun_perkiraan', $akun)->first(['kode_perkiraan', 'nama']) : null;
+
+        if (in_array($jenis, ['stok_awal', 'stok_akhir'], true)) {
+            $tanggal = $jenis === 'stok_awal' ? Carbon::parse($from)->subDay()->toDateString() : $to;
+            [$judul, $sumber, $kolom, $baris] = [
+                ($jenis === 'stok_awal' ? 'Opening Bal' : 'Closing Bal') . ' Telur per ' . Carbon::parse($tanggal)->translatedFormat('d F Y'),
+                'stok_telur: stok fisik opname terakhir per gudang & jenis telur + semua mutasi sesudah tanggal opname tersebut',
+                [['Gudang', false], ['Jenis Telur', false], ['Opname Terakhir', false], ['Kg', true]],
+                $this->stokTelurRows($tanggal)->map(fn ($r) => ['cells' => [$r->nm_gudang, $r->nm_telur, $r->tgl_opname ?? '-', (float) $r->kg]]),
+            ];
+        } else {
+            [$judul, $sumber, $kolom, $baris] = match ($jenis) {
+                'produksi' => [
+                    'Produksi Telur Ayam',
+                    'stok_telur: telur masuk dari kandang (id_kandang > 0)',
+                    [['Tanggal', false], ['Kandang', false], ['Pcs', true], ['Kg', true]],
+                    $this->produksiTelurQuery($from, $to)->leftJoin('kandang as k', 'k.id_kandang', '=', 's.id_kandang')
+                        ->groupBy('s.tgl', 's.id_kandang', 'k.nm_kandang')->orderBy('s.tgl')->orderBy('k.nm_kandang')
+                        ->selectRaw('s.tgl, k.nm_kandang, SUM(s.pcs) as pcs, SUM(s.kg) as kg')->get()
+                        ->map(fn ($r) => ['cells' => [$r->tgl, $r->nm_kandang ?? '-', (float) $r->pcs, (float) $r->kg]]),
+                ],
+                'jual' => [
+                    'Penjualan Telur' . ($telur ? ' ' . DB::table('telur_produk')->where('id_produk_telur', $telur)->value('nm_telur') : ''),
+                    'invoice_telur: nota tidak void, lokasi selain opname',
+                    [['Tanggal', false], ['No Nota', false], ['Customer', false], ['Jenis', false], ['Lokasi', false], ['Kg', true], ['Rupiah', true]],
+                    $this->invoiceTelurQuery($from, $to)->when($telur, fn ($q) => $q->where('i.id_produk', $telur))
+                        ->orderBy('i.tgl')->orderBy('i.no_nota')
+                        ->get(['i.tgl', 'i.no_nota', 'i.customer', 'p.nm_telur', 'i.lokasi', 'i.kg', 'i.total_rp'])
+                        ->map(fn ($r) => ['cells' => [$r->tgl, $r->no_nota, $r->customer, $r->nm_telur, strtoupper($r->lokasi), (float) $r->kg, (float) $r->total_rp]]),
+                ],
+                'penyesuaian' => [
+                    'Penyesuaian Stok (Opname)',
+                    'stok_telur jenis Opname. Penyesuaian di ringkasan = Closing Bal - (Opening Bal + Produksi - Penjualan), berisi selisih opname, transfer antar gudang, dan koreksi stok',
+                    [['Tanggal', false], ['Gudang', false], ['Jenis Telur', false], ['No Opname', false], ['Kg Fisik', true], ['Kg Selisih', true]],
+                    DB::table('stok_telur as s')->join('gudang_telur as g', 'g.id_gudang_telur', '=', 's.id_gudang')
+                        ->join('telur_produk as p', 'p.id_produk_telur', '=', 's.id_telur')
+                        ->where('s.jenis', 'Opname')->whereBetween('s.tgl', [$from, $to])->orderBy('s.tgl')
+                        ->get(['s.tgl', 'g.nm_gudang', 'p.nm_telur', 's.nota_transfer', 's.kg', 's.kg_selisih'])
+                        ->map(fn ($r) => ['cells' => [$r->tgl, $r->nm_gudang, $r->nm_telur, $r->nota_transfer, (float) $r->kg, (float) $r->kg_selisih]]),
+                ],
+                'tunai' => ['Penjualan Tunai Telur (langsung masuk kas/bank)', $sumberJurnal . ', tipe Penjualan Telur, akun kas/bank', $kolomJurnal, $barisJurnal($this->telurJurnalQuery('tunai', $from, $to))],
+                'piutang' => ['Penjualan A/R (Bon) Telur', $sumberJurnal . ', tipe Penjualan Telur, akun piutang', $kolomJurnal, $barisJurnal($this->telurJurnalQuery('piutang', $from, $to))],
+                'penerimaan' => ['Penerimaan A/R (Pelunasan Piutang Telur)', $sumberJurnal . ', tipe Pelunasan Piutang Telur, uang masuk ke akun kas/bank', $kolomJurnal, $barisJurnal($this->telurJurnalQuery('penerimaan', $from, $to))],
+                'hpp' => ['HPP Telur per Akun', $sumberJurnal . ', akun 5101 (Biaya Pokok Penjualan Telur)', $kolomAkun, $barisAkun($this->telurJurnalQuery('hpp', $from, $to))],
+                'operasional' => ['Biaya Operasional per Akun', $sumberJurnal . ', akun biaya (EXPS) & biaya lain (OEXP), tanpa penyusutan 600040', $kolomAkun, $barisAkun($this->telurJurnalQuery('operasional', $from, $to))],
+                'penyusutan' => ['Penyusutan Aktiva per Akun', $sumberJurnal . ', akun 600040 (Biaya Penyusutan)', $kolomAkun, $barisAkun($this->telurJurnalQuery('penyusutan', $from, $to))],
+                'akun' => [
+                    'Jurnal Akun ' . ($namaAkun ? $namaAkun->kode_perkiraan . ' - ' . $namaAkun->nama : '-'),
+                    $sumberJurnal,
+                    $kolomJurnal,
+                    $akun ? $barisJurnal($this->telurJurnalQuery('akun', $from, $to)) : collect(),
+                ],
+                default => abort(404),
+            };
+        }
+
+        if ($namaAkun && $jenis !== 'akun') {
+            $judul .= ' - ' . $namaAkun->kode_perkiraan . ' ' . $namaAkun->nama;
+        }
+
+        return view('laporan.akhir_bulan_telur_detail', [
+            'title' => 'Detail Ringkasan Telur',
+            'judul' => $judul,
+            'sumber' => $sumber,
+            'kolom' => $kolom,
+            'baris' => $baris,
+            'start' => Carbon::parse($from),
+            'end' => Carbon::parse($to),
+        ]);
+    }
+
+    // Satu sumber query jurnal untuk ringkasan & detail, supaya angka keduanya selalu sama.
+    private function telurJurnalQuery(string $jenis, string $from, string $to)
+    {
+        $query = DB::table('jurnal_perkiraan as j')
+            ->join('impor_jurnal_perkiraan as i', 'i.id_impor_jurnal_perkiraan', '=', 'j.id_impor_jurnal_perkiraan')
+            ->join('akun_perkiraan as a', 'a.id_akun_perkiraan', '=', 'j.id_akun_perkiraan')
+            ->where('i.status', 'aktif')->whereBetween('j.tanggal', [$from, $to]);
+
+        return match ($jenis) {
+            'tunai' => $query->where('j.tipe_transaksi', 'Penjualan Telur')->where('a.tipe_akun', 'BANK'),
+            'piutang' => $query->where('j.tipe_transaksi', 'Penjualan Telur')->where('a.tipe_akun', 'AREC'),
+            'penerimaan' => $query->where('j.tipe_transaksi', 'Pelunasan Piutang Telur')->where('a.tipe_akun', 'BANK'),
+            'hpp' => $query->where('a.kode_perkiraan', 'like', '5101%'),
+            'operasional' => $query->whereIn('a.tipe_akun', ['EXPS', 'OEXP'])->where('a.kode_perkiraan', 'not like', '5101%')->where('a.kode_perkiraan', 'not like', '600040%'),
+            'penyusutan' => $query->where('a.kode_perkiraan', 'like', '600040%'),
+            default => $query,
+        };
+    }
+
+    private function produksiTelurQuery(string $from, string $to)
+    {
+        return DB::table('stok_telur as s')->where('s.id_kandang', '>', 0)->whereBetween('s.tgl', [$from, $to]);
+    }
+
+    private function invoiceTelurQuery(string $from, string $to)
+    {
+        return DB::table('invoice_telur as i')
+            ->join('telur_produk as p', 'p.id_produk_telur', '=', 'i.id_produk')
+            ->where('i.void', 'T')->where('i.lokasi', '!=', 'opname')->whereBetween('i.tgl', [$from, $to]);
+    }
+
+    // Stok telur kg per tanggal per gudang & jenis: baris opname = stok fisik baru, ditambah mutasi sesudah tanggal opname.
+    private function stokTelurRows(string $tanggal)
+    {
+        $opname = DB::table('stok_telur')->where('jenis', 'Opname')->whereDate('tgl', '<=', $tanggal)
+            ->groupBy('id_gudang', 'id_telur')->selectRaw('id_gudang, id_telur, MAX(tgl) as tgl');
+
+        return DB::table('stok_telur as s')
+            ->leftJoinSub($opname, 'o', fn ($join) => $join->on('o.id_gudang', '=', 's.id_gudang')->on('o.id_telur', '=', 's.id_telur'))
+            ->join('gudang_telur as g', 'g.id_gudang_telur', '=', 's.id_gudang')
+            ->join('telur_produk as p', 'p.id_produk_telur', '=', 's.id_telur')
+            ->whereDate('s.tgl', '<=', $tanggal)
+            ->where(fn ($q) => $q->whereNull('o.tgl')
+                ->orWhere(fn ($q) => $q->where('s.jenis', 'Opname')->whereColumn('s.tgl', 'o.tgl'))
+                ->orWhere(fn ($q) => $q->where('s.jenis', '!=', 'Opname')->whereColumn('s.tgl', '>', 'o.tgl')))
+            ->groupBy('g.nm_gudang', 'p.id_produk_telur', 'p.nm_telur', 'o.tgl')->orderBy('g.nm_gudang')->orderBy('p.id_produk_telur')
+            ->selectRaw('g.nm_gudang, p.nm_telur, o.tgl as tgl_opname, SUM(s.kg - s.kg_kredit) as kg')->get()
+            ->filter(fn ($row) => round((float) $row->kg, 2) != 0)->values();
     }
 
     private function balance(int $accountId, Carbon $cutoff): float

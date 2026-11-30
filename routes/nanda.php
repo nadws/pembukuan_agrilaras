@@ -777,6 +777,7 @@ Route::controller(LaporanAkhirBulanController::class)->group(function () {
     Route::get('/laporan/akhir-bulan', 'index')->name('laporan.akhir-bulan');
     Route::get('/laporan/akhir-bulan/penarikan/{akun}', 'detailPenarikan')->name('laporan.akhir-bulan.penarikan-detail');
     Route::get('/laporan/akhir-bulan/penjualan/{akun}', 'detailPenjualan')->name('laporan.akhir-bulan.penjualan-detail');
+    Route::get('/laporan/akhir-bulan/telur/{jenis}', 'detailTelur')->name('laporan.akhir-bulan.telur-detail');
     Route::post('/laporan/akhir-bulan/kecuali', 'saveExclusions')->name('laporan.akhir-bulan.kecuali-save');
     Route::post('/laporan/akhir-bulan/kode-akun', 'saveKodeAkun')->name('laporan.akhir-bulan.kode-akun-save');
 });
