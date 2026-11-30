@@ -891,7 +891,7 @@ class LaporanAkhirBulanController extends Controller
                     })(),
                 ],
                 'tunai' => ['Penjualan Tunai Telur (langsung masuk kas/bank)', $sumberJurnal . ', tipe Penjualan Telur, akun kas/bank', $kolomJurnal, $barisJurnal($this->telurJurnalQuery('tunai', $from, $to))],
-                'piutang' => ['Penjualan A/R (Bon) Telur', $sumberJurnal . ', tipe Penjualan Telur, akun piutang', $kolomJurnal, $barisJurnal($this->telurJurnalQuery('piutang', $from, $to))],
+                'piutang' => ['Penjualan A/R (Piutang) Telur', $sumberJurnal . ', tipe Penjualan Telur, akun piutang', $kolomJurnal, $barisJurnal($this->telurJurnalQuery('piutang', $from, $to))],
                 'penerimaan' => ['Penerimaan A/R (Pelunasan Piutang Telur)', $sumberJurnal . ', tipe Pelunasan Piutang Telur, uang masuk ke akun kas/bank', $kolomJurnal, $barisJurnal($this->telurJurnalQuery('penerimaan', $from, $to))],
                 'hpp' => ['HPP Telur per Akun', $sumberJurnal . ', akun 5101 (Biaya Pokok Penjualan Telur)', $kolomAkun, $barisAkun($this->telurJurnalQuery('hpp', $from, $to))],
                 'operasional' => ['Biaya Operasional per Akun', $sumberJurnal . ', akun biaya (EXPS) & biaya lain (OEXP), tanpa penyusutan 600040', $kolomAkun, $barisAkun($this->telurJurnalQuery('operasional', $from, $to))],
