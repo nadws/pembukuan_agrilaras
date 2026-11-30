@@ -375,77 +375,104 @@
             $n = fn($value) => round((float) $value) == 0 ? '-' : number_format((float) $value, 0);
             $d = fn($jenis, $extra = []) => route('laporan.akhir-bulan.telur-detail', ['jenis' => $jenis, 'tgl1' => $startDate->toDateString(), 'tgl2' => $currentCutoff->toDateString()] + $extra);
             $saldoJalan = $telur['saldo_awal'] + $telur['produksi'];
-            $sisaJual = $saldoJalan;
+            $f = fn ($v) => number_format((float) $v, 0, ',', '.');
+            $perKg = fn ($v) => $telur['produksi'] > 0 ? number_format($v / $telur['produksi'], 0, ',', '.') : '0';
         @endphp
         <style>
             .lap-telur { width: 100%; max-width: 700px; border-collapse: collapse; font-family: Calibri, Arial, sans-serif; font-size: 14px; color: #000; text-transform: uppercase; }
-            .lap-telur td { padding: 2px 6px; white-space: nowrap; border: 1px solid #000; }
+            .lap-telur td { padding: 2px 6px; white-space: normal; border: 1px solid #000; }
+            .lap-telur td.num { white-space: nowrap; }
             .lap-telur td:nth-child(5), .lap-telur td[colspan], .lap-telur td:has(+ td[colspan]), .lap-telur td.ket, .lap-telur tr.sp td { border: none; }
             .lap-telur tr.head td, .lap-telur tr.bold td { font-weight: 700; }
-            .lap-telur .num { text-align: right; width: 120px; }
+            .lap-telur .num { text-align: right; }
             .lap-telur .head td.num { text-align: center; border: 1px solid #000; }
             .lap-telur .garis { border-bottom: 1px solid #000; }
             .lap-telur .sp td { height: 18px; }
             .lap-telur .ket { padding-left: 12px; text-transform: none; }
             .lap-telur a { color: inherit; text-decoration: underline dotted; }
+            .lap-telur td.wrap { white-space: normal; }
+
             .lap-telur a:hover { color: #198754; }
         </style>
-        <div class="card border-0 shadow-sm mb-4">
+        <div class="card border-0 shadow-sm mb-4 ringkasan-telur-card">
             <div class="card-body table-responsive">
-                <h5 class="mb-0">Ringkasan Telur</h5>
-                <small class="text-muted d-block mb-3">Klik angka bergaris titik untuk melihat detail dan sumber datanya.</small>
-                <table class="lap-telur">
+             <div class="row g-3 mb-4">
+            <div class="col-12 col-lg-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body table-responsive">
+                        <h5 class="mb-0">Ringkasan Telur</h5>
+                        <small class="text-muted d-block mb-3">Klik angka bergaris titik untuk melihat detail dan sumber datanya.</small>
+                        <table class="lap-telur">
                     <tr class="head"><td>PERIODE : {{ $startDate->translatedFormat('d M') }} - {{ $currentCutoff->translatedFormat('d M Y') }} (KG)</td><td class="num">MASUK</td><td class="num">KELUAR</td><td class="num">SALDO</td><td></td></tr>
-                    <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Saldo awal stok telur (kg): stok fisik opname terakhir per gudang dan jenis, ditambah mutasi sesudahnya."><td>OPENING BAL (SALDO AWAL)</td><td class="num"><a href="{{ $d('stok_awal') }}">{{ $n($telur['saldo_awal']) }}</a></td><td></td><td class="num">{{ $n($telur['saldo_awal']) }}</td><td></td></tr>
-                    <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Telur masuk dari kandang (kg) selama periode. Sumber: stok_telur dengan id_kandang > 0."><td>PRODUK TELUR AYAM</td><td class="num"><a href="{{ $d('produksi') }}">{{ $n($telur['produksi']) }}</a></td><td></td><td class="num">{{ $n($saldoJalan) }}</td><td></td></tr>
-                    <tr class="fw-bold" data-bs-toggle="tooltip" data-bs-placement="top" title="Total kg telur terjual dari nota faktur (tidak void). Saldo = stok tersisa setelah dijual."><td class="garis">PENJUALAN TELUR</td><td class="garis"></td><td class="num garis"><a href="{{ $d('jual') }}">{{ $n($telur['total_jual']) }}</a></td><td class="num garis">{{ $n($saldoJalan - $telur['total_jual']) }}</td><td></td></tr>
-                    <tr><td></td><td class="num">{{ $n($saldoJalan) }}</td><td class="num">{{ $n($telur['total_jual']) }}</td><td></td><td></td></tr>
+                    <tr><td>OPENING BAL (SALDO AWAL)</td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Stok awal (kg) = stok fisik opname terakhir + mutasi sesudahnya: ' . $f($telur['saldo_awal']) . ' kg.' }}"><a href="{{ $d('stok_awal') }}">{{ $n($telur['saldo_awal']) }}</a></td><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Saldo awal (kg): ' . $f($telur['saldo_awal']) . ' kg.' }}">{{ $n($telur['saldo_awal']) }}</td><td></td></tr>
+                    <tr><td>PRODUK TELUR AYAM</td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Telur masuk dari kandang selama periode: ' . $f($telur['produksi']) . ' kg.' }}"><a href="{{ $d('produksi') }}">{{ $n($telur['produksi']) }}</a></td><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Saldo = awal ' . $f($telur['saldo_awal']) . ' + produksi ' . $f($telur['produksi']) . ' = ' . $f($saldoJalan) . ' kg.' }}">{{ $n($saldoJalan) }}</td><td></td></tr>
+                    <tr class="fw-bold"><td class="garis">PENJUALAN TELUR</td><td class="garis"></td><td class="num garis" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Total kg terjual dari nota faktur: ' . $f($telur['total_jual']) . ' kg.' }}"><a href="{{ $d('jual') }}">{{ $n($telur['total_jual']) }}</a></td><td class="num garis" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Saldo = awal ' . $f($telur['saldo_awal']) . ' + produksi ' . $f($telur['produksi']) . ' - jual ' . $f($telur['total_jual']) . ' = ' . $f($saldoJalan - $telur['total_jual']) . ' kg.' }}">{{ $n($saldoJalan - $telur['total_jual']) }}</td><td></td></tr>
+                    <tr><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Saldo = awal ' . $f($telur['saldo_awal']) . ' + produksi ' . $f($telur['produksi']) . ' = ' . $f($saldoJalan) . ' kg.' }}">{{ $n($saldoJalan) }}</td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Total kg terjual semua jenis: ' . $f($telur['total_jual']) . ' kg.' }}">{{ $n($telur['total_jual']) }}</td><td></td><td></td></tr>
                     <tr class="sp"><td colspan="5"></td></tr>
-                    <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Rincian penjualan per jenis telur (kg). Saldo berjalan dikurangi per jenis." class="bold"><td>PENJUALAN BULAN INI</td><td colspan="4"></td></tr>
+                    <tr class="bold"><td>PENJUALAN BULAN INI</td><td colspan="4"></td></tr>
                     @foreach($telur['penjualan'] as $row)
-                        @php $sisaJual -= $row->kg; @endphp
-                        <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Kg terjual jenis ini dari nota faktur (tidak void). Saldo = sisa stok setelah dijual."><td>JUAL TELUR {{ $row->nm_telur }}</td><td></td><td class="num {{ $loop->last ? 'garis' : '' }}"><a href="{{ $d('jual', ['telur' => $row->id_produk_telur]) }}">{{ $n($row->kg) }}</a></td><td class="num">{{ $n($sisaJual) }}</td><td></td></tr>
+                        <tr><td>JUAL TELUR {{ $row->nm_telur }}</td><td></td><td class="num {{ $loop->last ? 'garis' : '' }}" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Jual telur ' . $row->nm_telur . ': ' . $f($row->kg) . ' kg dari nota faktur (tidak void).' }}"><a href="{{ $d('jual', ['telur' => $row->id_produk_telur]) }}">{{ $n($row->kg) }}</a></td><td></td><td></td></tr>
                     @endforeach
-                    <tr><td></td><td></td><td class="num">{{ $n($telur['total_jual']) }}</td><td></td><td></td></tr>
-                    <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Selisih stok: closing dikurangi (opening + produksi - penjualan). Isinya selisih opname, transfer, dan koreksi."><td>PENYESUAIAN STOK (OPNAME/KOREKSI)</td><td></td><td></td><td class="num"><a href="{{ $d('penyesuaian') }}">{{ $n($telur['penyesuaian']) }}</a></td><td></td></tr>
-                    <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Stok fisik akhir periode (kg) menurut stok sistem." class="bold"><td>CLOSING BAL (SALDO AKHIR)</td><td></td><td class="num">-</td><td class="num"><a href="{{ $d('stok_akhir') }}">{{ $n($telur['saldo_akhir']) }}</a></td><td></td></tr>
+                    <tr><td></td><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Total kg terjual semua jenis: ' . $f($telur['total_jual']) . ' kg.' }}">{{ $n($telur['total_jual']) }}</td><td></td><td></td></tr>
+                    <tr><td>PENYESUAIAN STOK (OPNAME/KOREKSI)</td><td></td><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Penyesuaian = closing ' . $f($telur['saldo_akhir']) . ' - (awal ' . $f($telur['saldo_awal']) . ' + produksi ' . $f($telur['produksi']) . ' - jual ' . $f($telur['total_jual']) . ') = ' . $f($telur['penyesuaian']) . ' kg.' }}"><a href="{{ $d('penyesuaian') }}">{{ $n($telur['penyesuaian']) }}</a></td><td></td></tr>
+                    <tr class="bold"><td>CLOSING BAL (SALDO AKHIR)</td><td></td><td class="num">-</td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Stok akhir menurut stok sistem: ' . $f($telur['saldo_akhir']) . ' kg.' }}"><a href="{{ $d('stok_akhir') }}">{{ $n($telur['saldo_akhir']) }}</a></td><td></td></tr>
                     <tr class="sp"><td colspan="5"></td></tr>
                     @forelse($telur['tunai'] as $row)
-                        <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Penjualan telur yang langsung dibayar dan masuk ke kas/bank ini (jurnal Penjualan Telur)."><td>PENJUALAN TUNAI → {{ $row->nama }}</td><td></td><td class="num"><a href="{{ $d('tunai', ['akun' => $row->id_akun_perkiraan]) }}">{{ $n($row->total) }}</a></td><td></td><td></td></tr>
+                        <tr><td>PENJUALAN TUNAI → {{ $row->nama }}</td><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Penjualan tunai telur ke ' . $row->nama . ': Rp ' . $f($row->total) . ' (jurnal Penjualan Telur)' }}"><a href="{{ $d('tunai', ['akun' => $row->id_akun_perkiraan]) }}">{{ $n($row->total) }}</a></td><td></td><td></td></tr>
                     @empty
-                        <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Penjualan telur yang langsung dibayar dan masuk ke kas/bank ini (jurnal Penjualan Telur)."><td>PENJUALAN TUNAI (CASH/BANK)</td><td></td><td class="num">-</td><td></td><td></td></tr>
+                        <tr><td>PENJUALAN TUNAI (CASH/BANK)</td><td></td><td class="num">-</td><td></td><td></td></tr>
                     @endforelse
-                    <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Penjualan telur yang dibayar belakangan, dicatat sebagai piutang usaha (akun 110301)."><td class="garis">PENJUALAN A/R (BON) BULAN INI</td><td class="garis"></td><td class="num garis"><a href="{{ $d('piutang') }}">{{ $n($telur['piutang']) }}</a></td><td></td><td></td></tr>
-                    <tr data-bs-toggle="tooltip" data-bs-placement="top" title="a = tunai + bank + A/R bon. Sama dengan kredit akun Penjualan Telur (400001) di jurnal." class="bold"><td>TOTAL PENJUALAN CASH/BANK/A/R</td><td></td><td class="num">{{ $n($telur['total_penjualan']) }}</td><td class="ket">a</td><td></td></tr>
+                    <tr><td class="garis">PENJUALAN A/R (BON) BULAN INI</td><td class="garis"></td><td class="num garis" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Bon telur = penjualan telur belum dibayar (kredit akun 110301): Rp ' . $f($telur['piutang']) . '.' }}"><a href="{{ $d('piutang') }}">{{ $n($telur['piutang']) }}</a></td><td></td><td></td></tr>
+                    <tr class="bold"><td>TOTAL PENJUALAN CASH/BANK/A/R</td><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'a = tunai ' . $f($telur['cash']) . ' + bank ' . $f($telur['bank']) . ' + bon ' . $f($telur['piutang']) . ' = Rp ' . $f($telur['total_penjualan']) }}">{{ $n($telur['total_penjualan']) }}</td><td class="ket">a</td><td></td></tr>
                     <tr class="sp"><td colspan="5"></td></tr>
                     @foreach($telur['penerimaan'] as $row)
-                        <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Uang pelunasan piutang telur yang masuk ke kas/bank ini."><td>PENERIMAAN A/R → {{ $row->nama }}</td><td></td><td class="num {{ $loop->last ? 'garis' : '' }}"><a href="{{ $d('penerimaan', ['akun' => $row->id_akun_perkiraan]) }}">{{ $n($row->total) }}</a></td><td></td><td></td></tr>
+                        <tr><td>PENERIMAAN A/R → {{ $row->nama }}</td><td></td><td class="num {{ $loop->last ? 'garis' : '' }}" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Pelunasan piutang telur masuk ke ' . $row->nama . ': Rp ' . $f($row->total) }}"><a href="{{ $d('penerimaan', ['akun' => $row->id_akun_perkiraan]) }}">{{ $n($row->total) }}</a></td><td></td><td></td></tr>
                     @endforeach
-                    <tr data-bs-toggle="tooltip" data-bs-placement="top" title="b = jumlah pelunasan piutang telur ke semua kas/bank." class="bold"><td>TOTAL PENERIMAAN A/R (PELUNASAN PIUTANG)</td><td></td><td class="num garis"><a href="{{ $d('penerimaan') }}">{{ $n($telur['penerimaan_piutang']) }}</a></td><td class="ket">b</td><td></td></tr>
-                    <tr data-bs-toggle="tooltip" data-bs-placement="top" title="c = tunai + b. Total uang masuk dari penjualan telur dalam periode ini." class="bold"><td class="ps-5">TOTAL CASH IN FLOW</td><td></td><td class="num">{{ $n($telur['cash_in_flow']) }}</td><td class="ket">c = tunai + b</td><td></td></tr>
+                    <tr class="bold"><td>TOTAL PENERIMAAN A/R (PELUNASAN PIUTANG)</td><td></td><td class="num garis" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'b = pelunasan piutang telur masuk semua kas/bank: Rp ' . $f($telur['penerimaan_piutang']) }}"><a href="{{ $d('penerimaan') }}">{{ $n($telur['penerimaan_piutang']) }}</a></td><td class="ket">b</td><td></td></tr>
+                    <tr class="bold"><td class="ps-5">TOTAL CASH IN FLOW</td><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'c = tunai ' . $f($telur['cash'] + $telur['bank']) . ' + b ' . $f($telur['penerimaan_piutang']) . ' = Rp ' . $f($telur['cash_in_flow']) }}">{{ $n($telur['cash_in_flow']) }}</td><td class="ket">c = tunai + b</td><td></td></tr>
                     <tr class="sp"><td colspan="5"></td></tr>
-                    <tr class="head bold" data-bs-toggle="tooltip" data-bs-placement="top" title="Rupiah faktur dibagi kg terjual, per jenis telur."><td>HARGA RATA-RATA JUAL</td><td class="num">KG</td><td class="num">RUPIAH</td><td class="num">RP/KG</td><td></td></tr>
+                    </table>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-lg-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body table-responsive">
+                        <h5 class="mb-0">Piutang, Harga &amp; HPP</h5>
+                        <small class="text-muted d-block mb-3">Angka bergaris titik bisa diklik ke detail. Semua angka punya penjelasan saat disorot.</small>
+                        <table class="lap-telur">@php $piutangBerjalan = $telur['piutang_awal']; @endphp
+                    <tr class="head bold"><td>REKONSILIASI PIUTANG (SESUAI CARD)</td><td class="num">MASUK</td><td class="num">KELUAR</td><td class="num">SALDO</td><td></td></tr>
+                    <tr><td>SALDO PIUTANG AWAL (CARD) s.d. {{ $previousCutoff->translatedFormat('d F Y') }}</td><td></td><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Saldo piutang card s.d. akhir bulan sebelumnya: Rp ' . $f($telur['piutang_awal']) }}">{{ $n($piutangBerjalan) }}</td><td></td></tr>
+                    <tr><td>+ BON TELUR BULAN INI</td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Bon telur (kredit akun 110301): Rp ' . $f($telur['piutang']) }}"><a href="{{ $d('piutang') }}">{{ $n($telur['piutang']) }}</a></td><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Saldo = awal ' . $f($telur['piutang_awal']) . ' + bon telur ' . $f($telur['piutang']) . ' = Rp ' . $f($telur['piutang_awal'] + $telur['piutang']) }}">{{ $n($piutangBerjalan += $telur['piutang']) }}</td><td></td></tr>
+                    <tr><td>+ BON AYAM, UMUM & LAINNYA</td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Mutasi card - bon telur + pelunasan = ' . $f($telur['piutang_akhir'] - $telur['piutang_awal']) . ' - ' . $f($telur['piutang']) . ' + ' . $f($telur['pelunasan_piutang']) . ' = Rp ' . $f($telur['piutang_lain']) }}">{{ $n($telur['piutang_lain']) }}</td><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Saldo = Rp ' . $f($telur['piutang_awal'] + $telur['piutang'] + $telur['piutang_lain']) . ' (saldo sebelumnya + bon ayam, umum & lainnya)' }}">{{ $n($piutangBerjalan += $telur['piutang_lain']) }}</td><td></td></tr>
+                    <tr><td class="garis">− PELUNASAN PIUTANG TELUR</td><td class="garis"></td><td class="num garis" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Pelunasan piutang telur (kredit akun 110301): Rp ' . $f($telur['pelunasan_piutang']) }}"><a href="{{ $d('penerimaan') }}">{{ $n($telur['pelunasan_piutang']) }}</a></td><td class="num garis" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Saldo = Rp ' . $f($telur['piutang_akhir']) . ' (saldo sebelumnya - pelunasan)' }}">{{ $n($piutangBerjalan -= $telur['pelunasan_piutang']) }}</td><td></td></tr>
+                    <tr class="bold"><td>SALDO PIUTANG AKHIR (CARD) s.d. {{ $currentCutoff->translatedFormat('d F Y') }}</td><td></td><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Saldo piutang card s.d. akhir periode: Rp ' . $f($telur['piutang_akhir']) }}">{{ $n($telur['piutang_akhir']) }}</td><td></td></tr>
+                    @php $selisihCard = round($piutangBerjalan - $telur['piutang_akhir']); @endphp
+                    <tr><td colspan="5" class="small wrap">CEK: {{ $selisihCard == 0 ? 'SALDO HITUNG SAMA DENGAN CARD (cocok)' : 'SELISIH Rp ' . $f($selisihCard) . ' dengan card' }}</td></tr>
+                    <tr><td colspan="5" class="small wrap">SUMBER CARD: akun 110301 Piutang Usaha IDR, jumlah debit - kredit jurnal batch aktif s.d. tanggal di atas. Saldo awal = posisi sebelum periode; saldo akhir = posisi akhir periode.</td></tr>
+                    <tr class="sp"><td colspan="5"></td></tr>
+                    <tr class="head bold"><td>HARGA PERJENIS RATA-RATA JUAL</td><td class="num">KG</td><td class="num">RUPIAH</td><td class="num">RP/KG</td><td></td></tr>
                     @foreach($telur['penjualan'] as $row)
-                        <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Rupiah faktur dibagi kg terjual jenis ini."><td>TELUR {{ $row->nm_telur }}</td><td class="num">{{ $n($row->kg) }}</td><td class="num"><a href="{{ $d('jual', ['telur' => $row->id_produk_telur]) }}">{{ $n($row->rp) }}</a></td><td class="num">{{ $n($row->kg > 0 ? $row->rp / $row->kg : 0) }}</td><td></td></tr>
+                        <tr><td>TELUR {{ $row->nm_telur }}</td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Kg terjual ' . $row->nm_telur . ': ' . $f($row->kg) . ' kg.' }}">{{ $n($row->kg) }}</td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Rupiah faktur ' . $row->nm_telur . ': Rp ' . $f($row->rp) }}"><a href="{{ $d('jual', ['telur' => $row->id_produk_telur]) }}">{{ $n($row->rp) }}</a></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Rp/kg = rupiah ' . $f($row->rp) . ' / kg ' . $f($row->kg) . ' = Rp ' . $n($row->kg > 0 ? $row->rp / $row->kg : 0) }}">{{ $n($row->kg > 0 ? $row->rp / $row->kg : 0) }}</td><td></td></tr>
                     @endforeach
-                    <tr class="fw-bold" data-bs-toggle="tooltip" data-bs-placement="top" title="Total rupiah faktur dibagi total kg terjual."><td>RATA-RATA SEMUA TELUR</td><td class="num" style="border-top:1px solid #000">{{ $n($telur['total_jual']) }}</td><td class="num" style="border-top:1px solid #000"><a href="{{ $d('jual') }}">{{ $n($telur['rp_jual']) }}</a></td><td class="num" style="border-top:1px solid #000">{{ $n($telur['harga_rata']) }}</td><td></td></tr>
+                    <tr class="fw-bold"><td>RATA-RATA SEMUA TELUR</td><td class="num" style="border-top:1px solid #000" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Total kg terjual semua jenis: ' . $f($telur['total_jual']) . ' kg.' }}">{{ $n($telur['total_jual']) }}</td><td class="num" style="border-top:1px solid #000" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Total rupiah faktur: Rp ' . $f($telur['rp_jual']) }}"><a href="{{ $d('jual') }}">{{ $n($telur['rp_jual']) }}</a></td><td class="num" style="border-top:1px solid #000" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Rata-rata = total rupiah ' . $f($telur['rp_jual']) . ' / total kg ' . $f($telur['total_jual']) . ' = Rp ' . $n($telur['harga_rata']) . '/kg' }}">{{ $n($telur['harga_rata']) }}</td><td></td></tr>
                     <tr class="sp"><td colspan="5"></td></tr>
-                    <tr class="head bold" data-bs-toggle="tooltip" data-bs-placement="top" title="HPP dan modal dibagi kg produksi kandang."><td>HPP & MODAL TELUR (PRODUKSI {{ $n($telur['produksi']) }} KG)</td><td class="num">RUPIAH</td><td class="num">RP/KG</td><td></td><td></td></tr>
-                    <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Biaya pokok penjualan telur, akun 5101: pakan, vitamin/obat, ayam, rak, tali."><td>HPP TELUR (PAKAN, OBAT, AYAM, RAK, TALI)</td><td class="num"><a href="{{ $d('hpp') }}">{{ $n($telur['hpp']) }}</a></td><td class="num">{{ $n($telur['hpp_kg']) }}</td><td></td><td></td></tr>
-                    <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Biaya akun EXPS dan OEXP, di luar akun 5101 dan penyusutan 600040."><td class="garis">BIAYA OPERASIONAL</td><td class="num garis"><a href="{{ $d('operasional') }}">{{ $n($telur['operasional']) }}</a></td><td class="num garis">{{ $n($telur['modal_kg'] - $telur['hpp_kg']) }}</td><td></td><td></td></tr>
-                    <tr class="fw-bold bold" data-bs-toggle="tooltip" data-bs-placement="top" title="HPP ditambah biaya operasional, dibagi kg produksi."><td>MODAL SEBELUM PENYUSUTAN</td><td class="num">{{ $n($telur['biaya']) }}</td><td class="num">{{ $n($telur['modal_kg']) }}</td><td></td><td></td></tr>
-                    <tr data-bs-toggle="tooltip" data-bs-placement="top" title="Akun 600040 (Biaya Penyusutan). Nol berarti belum diposting."><td class="garis">PENYUSUTAN AKTIVA</td><td class="num garis"><a href="{{ $d('penyusutan') }}">{{ $n($telur['penyusutan']) }}</a></td><td class="num garis">{{ $n($telur['modal_kg_susut'] - $telur['modal_kg']) }}</td><td></td><td></td></tr>
-                    <tr class="fw-bold bold" data-bs-toggle="tooltip" data-bs-placement="top" title="Modal sebelum penyusutan ditambah penyusutan, dibagi kg produksi."><td>MODAL SESUDAH PENYUSUTAN</td><td class="num">{{ $n($telur['biaya'] + $telur['penyusutan']) }}</td><td class="num">{{ $n($telur['modal_kg_susut']) }}</td><td></td><td></td></tr>
+                    <tr class="head bold"><td>HPP & MODAL TELUR (PRODUKSI {{ $n($telur['produksi']) }} KG)</td><td class="num">RUPIAH</td><td class="num">RP/KG</td><td></td><td></td></tr>
+                    <tr><td>HPP TELUR (PAKAN, OBAT, AYAM, RAK, TALI)</td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'HPP = akun 5101 (pakan, vitamin, ayam, rak, tali): Rp ' . $f($telur['hpp']) }}"><a href="{{ $d('hpp') }}">{{ $n($telur['hpp']) }}</a></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'HPP/kg = HPP ' . $f($telur['hpp']) . ' / produksi ' . $f($telur['produksi']) . ' kg = Rp ' . $f($telur['hpp_kg']) }}">{{ $n($telur['hpp_kg']) }}</td><td></td><td></td></tr>
+                    <tr><td class="garis">BIAYA OPERASIONAL</td><td class="num garis" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Biaya operasional (akun EXPS dan OEXP, di luar 5101 dan 600040): Rp ' . $f($telur['operasional']) }}"><a href="{{ $d('operasional') }}">{{ $n($telur['operasional']) }}</a></td><td class="num garis" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Operasional/kg = ' . $f($telur['operasional']) . ' / produksi ' . $f($telur['produksi']) . ' kg = Rp ' . $perKg($telur['operasional']) }}">{{ $n($telur['modal_kg'] - $telur['hpp_kg']) }}</td><td></td><td></td></tr>
+                    <tr><td class="garis">PENYUSUTAN AKTIVA</td><td class="num garis" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Penyusutan aktiva (akun 600040): Rp ' . $f($telur['penyusutan']) . '. Nol berarti belum diposting.' }}"><a href="{{ $d('penyusutan') }}">{{ $n($telur['penyusutan']) }}</a></td><td class="num garis" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Penyusutan/kg = ' . $f($telur['penyusutan']) . ' / produksi ' . $f($telur['produksi']) . ' kg = Rp ' . $perKg($telur['penyusutan']) }}">{{ $n($telur['modal_kg_susut'] - $telur['modal_kg']) }}</td><td></td><td></td></tr>
+                    <tr class="fw-bold bold"><td>MODAL SESUDAH PENYUSUTAN</td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Modal = HPP ' . $f($telur['hpp']) . ' + operasional ' . $f($telur['operasional']) . ' + penyusutan ' . $f($telur['penyusutan']) . ' = Rp ' . $f($telur['biaya'] + $telur['penyusutan']) }}">{{ $n($telur['biaya'] + $telur['penyusutan']) }}</td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Modal/kg = ' . $f($telur['biaya'] + $telur['penyusutan']) . ' / produksi ' . $f($telur['produksi']) . ' kg = Rp ' . $f($telur['modal_kg_susut']) }}">{{ $n($telur['modal_kg_susut']) }}</td><td></td><td></td></tr>
                 </table>
                 @if($telur['penyusutan'] == 0)
                     <small class="text-warning d-block mt-2">Penyusutan aktiva periode ini belum diposting, jadi modal sesudah penyusutan masih sama.</small>
                 @endif
                 <small class="text-muted d-block mt-2">Sumber: stok = <code>stok_telur</code> (gudang Martadah + Alpa, kg); penjualan kg & rupiah = <code>invoice_telur</code>; uang, HPP, biaya, penyusutan = <code>jurnal_perkiraan</code> batch aktif. Penjualan tunai = transaksi Penjualan Telur yang langsung masuk kas/bank; uang pelunasan piutang ada di Penerimaan A/R. Penerimaan A/R per akun + penjualan tunai per akun = debit akun kas/bank itu dari transaksi telur (bisa dicocokkan dengan Laporan Uang Penjualan; selisihnya transaksi bukan telur seperti penjualan umum/jurnal manual). HPP & modal per kg dibagi kg produksi; harga rata-rata jual = rupiah faktur ÷ kg terjual.</small>
+                    </div>
+                </div>
             </div>
         </div>
 
-        <p class="small text-muted mb-0">
-            Saldo piutang, penarikan uang, dan uang penjualan dihitung dari <code>jurnal_perkiraan</code> pada batch jurnal berstatus aktif.
+        an</code> pada batch jurnal berstatus aktif.
         </p>
 
         {{-- Modal Setting: Filter Penarikan Uang --}}

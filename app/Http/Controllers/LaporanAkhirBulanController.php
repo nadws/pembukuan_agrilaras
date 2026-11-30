@@ -207,7 +207,7 @@ class LaporanAkhirBulanController extends Controller
             'bankProjectExclusions' => $this->exclusionRows('bank_project'),
             'kodeAkun' => $kodeAkun,
             'kodeAkunPenjualan' => $kodeAkunPenjualan,
-            'telur' => $this->ringkasanTelur($startDate, $currentCutoff),
+            'telur' => $this->ringkasanTelur($startDate, $currentCutoff, (float) $rows->sum('previous'), (float) $rows->sum('current')),
             'kecualiPenarikanText' => implode("\n", array_map(fn($pola) => trim(str_replace('%', '', $pola)), $this->effectiveExclusions('penarikan'))),
             'kecualiPenjualanText' => implode("\n", array_map(fn($pola) => trim(str_replace('%', '', $pola)), $this->effectiveExclusions('penjualan'))),
         ]);
@@ -757,7 +757,7 @@ class LaporanAkhirBulanController extends Controller
 
     // Ringkasan telur format laporan kepala akunting: stok kg, penjualan, cash in flow, HPP & modal per kg.
     // Setiap angka memakai query yang sama dengan halaman detail (detailTelur) agar bisa ditelusuri.
-    private function ringkasanTelur(Carbon $start, Carbon $end): array
+    private function ringkasanTelur(Carbon $start, Carbon $end, float $piutangAwal = 0, float $piutangAkhir = 0): array
     {
         $from = $start->toDateString();
         $to = $end->toDateString();
@@ -775,6 +775,7 @@ class LaporanAkhirBulanController extends Controller
         $tunai = $perAkunKasBank($this->telurJurnalQuery('tunai', $from, $to));
         $penerimaan = $perAkunKasBank($this->telurJurnalQuery('penerimaan', $from, $to));
         $piutang = (float) $this->telurJurnalQuery('piutang', $from, $to)->sum(DB::raw('j.debit - j.kredit'));
+        $pelunasanPiutang = (float) $this->telurJurnalQuery('pelunasan_piutang', $from, $to)->sum(DB::raw('j.kredit - j.debit'));
 
         $hpp = (float) $this->telurJurnalQuery('hpp', $from, $to)->sum(DB::raw('j.debit - j.kredit'));
         $operasional = (float) $this->telurJurnalQuery('operasional', $from, $to)->sum(DB::raw('j.debit - j.kredit'));
@@ -800,6 +801,11 @@ class LaporanAkhirBulanController extends Controller
             'cash' => $cash,
             'bank' => $bank,
             'piutang' => $piutang,
+            // Rekonsiliasi ke card: bon ayam & umum (dan lainnya) = mutasi card - bon telur + pelunasan telur.
+            'piutang_awal' => $piutangAwal,
+            'piutang_lain' => ($piutangAkhir - $piutangAwal) - $piutang + $pelunasanPiutang,
+            'pelunasan_piutang' => $pelunasanPiutang,
+            'piutang_akhir' => $piutangAkhir,
             'total_penjualan' => $cash + $bank + $piutang,
             'penerimaan' => $penerimaan,
             'penerimaan_piutang' => $penerimaanTotal,
@@ -871,13 +877,18 @@ class LaporanAkhirBulanController extends Controller
                 ],
                 'penyesuaian' => [
                     'Penyesuaian Stok (Opname)',
-                    'stok_telur jenis Opname. Penyesuaian di ringkasan = Closing Bal - (Opening Bal + Produksi - Penjualan), berisi selisih opname, transfer antar gudang, dan koreksi stok',
+                    'stok_telur jenis Opname. Penyesuaian di ringkasan = Closing Bal - (Opening Bal + Produksi - Penjualan). Baris opname = selisih fisik vs sistem; baris "Selisih lain" = sisanya (faktur vs mutasi stok), sehingga total = angka penyesuaian di ringkasan',
                     [['Tanggal', false], ['Gudang', false], ['Jenis Telur', false], ['No Opname', false], ['Kg Fisik', true], ['Kg Selisih', true]],
-                    DB::table('stok_telur as s')->join('gudang_telur as g', 'g.id_gudang_telur', '=', 's.id_gudang')
-                        ->join('telur_produk as p', 'p.id_produk_telur', '=', 's.id_telur')
-                        ->where('s.jenis', 'Opname')->whereBetween('s.tgl', [$from, $to])->orderBy('s.tgl')
-                        ->get(['s.tgl', 'g.nm_gudang', 'p.nm_telur', 's.nota_transfer', 's.kg', 's.kg_selisih'])
-                        ->map(fn ($r) => ['cells' => [$r->tgl, $r->nm_gudang, $r->nm_telur, $r->nota_transfer, (float) $r->kg, (float) $r->kg_selisih]]),
+                    (function () use ($from, $to) {
+                        $opname = DB::table('stok_telur as s')->join('gudang_telur as g', 'g.id_gudang_telur', '=', 's.id_gudang')
+                            ->join('telur_produk as p', 'p.id_produk_telur', '=', 's.id_telur')
+                            ->where('s.jenis', 'Opname')->whereBetween('s.tgl', [$from, $to])->orderBy('s.tgl')
+                            ->get(['s.tgl', 'g.nm_gudang', 'p.nm_telur', 's.nota_transfer', 's.kg', 's.kg_selisih'])
+                            ->map(fn ($r) => ['cells' => [$r->tgl, $r->nm_gudang, $r->nm_telur, $r->nota_transfer, (float) $r->kg, (float) $r->kg_selisih]]);
+                        $sisa = $this->ringkasanTelur(Carbon::parse($from), Carbon::parse($to))['penyesuaian'] - $opname->sum(fn ($r) => $r['cells'][5]);
+
+                        return $opname->push(['cells' => [$to, 'Semua gudang', 'Semua jenis', 'Selisih lain (faktur vs stok)', 0, round($sisa, 2)]]);
+                    })(),
                 ],
                 'tunai' => ['Penjualan Tunai Telur (langsung masuk kas/bank)', $sumberJurnal . ', tipe Penjualan Telur, akun kas/bank', $kolomJurnal, $barisJurnal($this->telurJurnalQuery('tunai', $from, $to))],
                 'piutang' => ['Penjualan A/R (Bon) Telur', $sumberJurnal . ', tipe Penjualan Telur, akun piutang', $kolomJurnal, $barisJurnal($this->telurJurnalQuery('piutang', $from, $to))],
@@ -921,6 +932,7 @@ class LaporanAkhirBulanController extends Controller
         return match ($jenis) {
             'tunai' => $query->where('j.tipe_transaksi', 'Penjualan Telur')->where('a.tipe_akun', 'BANK'),
             'piutang' => $query->where('j.tipe_transaksi', 'Penjualan Telur')->where('a.tipe_akun', 'AREC'),
+            'pelunasan_piutang' => $query->where('j.tipe_transaksi', 'Pelunasan Piutang Telur')->where('a.tipe_akun', 'AREC'),
             'penerimaan' => $query->where('j.tipe_transaksi', 'Pelunasan Piutang Telur')->where('a.tipe_akun', 'BANK'),
             'hpp' => $query->where('a.kode_perkiraan', 'like', '5101%'),
             'operasional' => $query->whereIn('a.tipe_akun', ['EXPS', 'OEXP'])->where('a.kode_perkiraan', 'not like', '5101%')->where('a.kode_perkiraan', 'not like', '600040%'),
