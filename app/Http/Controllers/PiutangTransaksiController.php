@@ -871,9 +871,10 @@ class PiutangTransaksiController extends Controller
     private function invoiceTotal(string $jenis, string $noNota): ?float
     {
         if ($jenis === 'ayam') {
-            $total = DB::table('invoice_ayam')->where('no_nota', $noNota)->selectRaw('SUM(qty * h_satuan) as total')->value('total');
+            // Nomor nota alpa bisa kembar dengan nota Martadah lama, jadi wajib saring lokasi.
+            $total = DB::table('invoice_ayam')->where('no_nota', $noNota)->where('lokasi', 'alpa')->selectRaw('SUM(qty * h_satuan) as total')->value('total');
         } elseif ($jenis === 'umum') {
-            $total = DB::table('penjualan_agl')->where('urutan', (int) str_replace('PU-', '', $noNota))->selectRaw('SUM(total_rp) as total')->value('total');
+            $total = DB::table('penjualan_agl')->where('urutan', (int) str_replace('PU-', '', $noNota))->where('lokasi', 'alpa')->selectRaw('SUM(total_rp) as total')->value('total');
         } else {
             $total = DB::table('invoice_telur')->where('no_nota', $noNota)->selectRaw('SUM(total_rp) as total')->value('total');
         }
@@ -885,7 +886,7 @@ class PiutangTransaksiController extends Controller
     {
         $lunas = $outstanding <= 0.005;
         if ($jenis === 'umum') {
-            DB::table('penjualan_agl')->where('urutan', (int) str_replace('PU-', '', $noNota))->update(['status' => $lunas ? 'paid' : 'unpaid']);
+            DB::table('penjualan_agl')->where('urutan', (int) str_replace('PU-', '', $noNota))->where('lokasi', 'alpa')->update(['status' => $lunas ? 'paid' : 'unpaid']);
         } else {
             $query = DB::table($jenis === 'ayam' ? 'invoice_ayam' : 'invoice_telur')->where('no_nota', $noNota);
             $jenis === 'telur' ? $query->whereIn('lokasi', ['alpa', 'mtd']) : $query->where('lokasi', 'alpa');

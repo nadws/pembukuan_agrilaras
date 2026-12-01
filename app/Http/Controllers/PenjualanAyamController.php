@@ -159,11 +159,11 @@ class PenjualanAyamController extends Controller
             ?? 'Customer';
 
         DB::transaction(function () use ($validated, $invoice, $akunPembayaran, $akunPenjualan, $nota, $tanggal, $total, $customer) {
-            $batchIds = DB::table('jurnal_perkiraan')
-                ->where('nomor_transaksi', $nota)
-                ->where('tipe_transaksi', 'Penjualan Ayam')
-                ->pluck('id_impor_jurnal_perkiraan')->filter()->unique();
-            DB::table('jurnal_perkiraan')->where('nomor_transaksi', $nota)->where('tipe_transaksi', 'Penjualan Ayam')->delete();
+            // Hanya batch Martadah; nota alpa bisa bernomor sama dan jurnalnya tidak boleh ikut terhapus.
+            $batchIds = DB::table('impor_jurnal_perkiraan')
+                ->where('nama_file', 'Penjualan ayam Martadah ' . $nota)
+                ->pluck('id_impor_jurnal_perkiraan');
+            DB::table('jurnal_perkiraan')->whereIn('id_impor_jurnal_perkiraan', $batchIds)->where('tipe_transaksi', 'Penjualan Ayam')->delete();
             if ($batchIds->isNotEmpty()) {
                 DB::table('impor_jurnal_perkiraan')->whereIn('id_impor_jurnal_perkiraan', $batchIds)->delete();
             }
