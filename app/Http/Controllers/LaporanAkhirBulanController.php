@@ -765,7 +765,7 @@ class LaporanAkhirBulanController extends Controller
         $produksi = (float) $this->produksiTelurQuery($from, $to)->sum('s.kg');
         $penjualan = $this->invoiceTelurQuery($from, $to)
             ->groupBy('p.id_produk_telur', 'p.nm_telur')->orderBy('p.id_produk_telur')
-            ->selectRaw('p.id_produk_telur, p.nm_telur, SUM(i.kg) as kg, SUM(i.total_rp) as rp')->get()
+            ->selectRaw('p.id_produk_telur, p.nm_telur, SUM(i.kg) as kg, SUM(i.kg_jual) as kg_bersih, SUM(i.total_rp) as rp')->get()
             ->filter(fn ($row) => (float) $row->kg != 0)->values();
 
         $perAkunKasBank = fn ($query) => $query
@@ -789,6 +789,8 @@ class LaporanAkhirBulanController extends Controller
         $bank = (float) $tunai->filter(fn ($row) => (int) $row->kas !== 1)->sum('total');
         $penerimaanTotal = (float) $penerimaan->sum('total');
 
+        $kgBersih = (float) $penjualan->sum('kg_bersih');
+
         return [
             'saldo_awal' => $saldoAwal,
             'produksi' => $produksi,
@@ -811,7 +813,8 @@ class LaporanAkhirBulanController extends Controller
             'penerimaan_piutang' => $penerimaanTotal,
             'cash_in_flow' => $cash + $bank + $penerimaanTotal,
             'rp_jual' => (float) $penjualan->sum('rp'),
-            'harga_rata' => $totalJual > 0 ? (float) $penjualan->sum('rp') / $totalJual : 0,
+            'total_kg_bersih' => $kgBersih,
+            'harga_rata' => $kgBersih > 0 ? (float) $penjualan->sum('rp') / $kgBersih : 0,
             'hpp' => $hpp,
             'hpp_kg' => $produksi > 0 ? $hpp / $produksi : 0,
             'operasional' => $operasional,
@@ -869,11 +872,12 @@ class LaporanAkhirBulanController extends Controller
                 'jual' => [
                     'Penjualan Telur' . ($telur ? ' ' . DB::table('telur_produk')->where('id_produk_telur', $telur)->value('nm_telur') : ''),
                     'invoice_telur: nota tidak void, lokasi selain opname',
-                    [['Tanggal', false], ['No Nota', false], ['Customer', false], ['Jenis', false], ['Lokasi', false], ['Kg', true], ['Rupiah', true]],
+                    [['Tanggal', false], ['No Nota', false], ['Customer', false], ['Jenis', false], ['Lokasi', false], ['Kg', true], ['Kg Bersih', true], ['Rupiah', true]],
                     $this->invoiceTelurQuery($from, $to)->when($telur, fn ($q) => $q->where('i.id_produk', $telur))
                         ->orderBy('i.tgl')->orderBy('i.no_nota')
-                        ->get(['i.tgl', 'i.no_nota', 'i.customer', 'p.nm_telur', 'i.lokasi', 'i.kg', 'i.total_rp'])
-                        ->map(fn ($r) => ['cells' => [$r->tgl, $r->no_nota, $r->customer, $r->nm_telur, strtoupper($r->lokasi), (float) $r->kg, (float) $r->total_rp]]),
+                        ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
+                        ->get(['i.tgl', 'i.no_nota', DB::raw('COALESCE(c.nm_customer, i.customer) as customer'), 'p.nm_telur', 'i.lokasi', 'i.kg', 'i.kg_jual', 'i.total_rp'])
+                        ->map(fn ($r) => ['cells' => [$r->tgl, $r->no_nota, $r->customer, $r->nm_telur, strtoupper($r->lokasi), (float) $r->kg, (float) $r->kg_jual, (float) $r->total_rp]]),
                 ],
                 'penyesuaian' => [
                     'Penyesuaian Stok (Opname)',
