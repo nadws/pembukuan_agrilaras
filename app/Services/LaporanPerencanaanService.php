@@ -147,6 +147,11 @@ class LaporanPerencanaanService
                     $costs[$bucket] = ($costs[$bucket] ?? 0) + $row->total_rp;
                 }
                 $this->journal($date, $kandang, $costs);
+                foreach ($input['vaksin'] ?? [] as $row) {
+                    if (! empty($row['id_produk'])) {
+                        $this->addVaccine((int) $row['id_produk'], (float) $row['stok'], trim((string) ($row['keterangan'] ?? '')), $date, $kandang, $admin);
+                    }
+                }
 
                 return true;
             }, 3);
@@ -202,6 +207,43 @@ class LaporanPerencanaanService
         }
 
         return [$feed, $medicine, $usage, array_sum(array_column($feed, 'gr'))];
+    }
+
+    /** Sama dengan ObatPakanController::save_vaksin di program kandang: stok keluar VAKKLR + jurnal Pemakaian Vaksin. */
+    private function addVaccine(int $id, float $qty, string $extra, string $date, int $kandang, string $admin): void
+    {
+        $this->assertAmount($qty, 'Pemakaian vaksin');
+        $product = DB::table('tb_produk_perencanaan')->where('id_produk', $id)->where('kategori', 'vaksin')->first()
+            ?? $this->fail('Produk vaksin tidak ditemukan.');
+        $cost = DB::table('akun_perkiraan')->where('aktif', 1)->where('nama', 'Biaya Pokok Penjualan Telur (Vaksin) Tanpa Stok')->get();
+        $asset = DB::table('akun_perkiraan')->where('aktif', 1)->where('nama', 'Vaksin Ayam Belum Terbiayakan')->get();
+        if ($cost->count() !== 1 || $asset->count() !== 1) {
+            $this->fail('Akun Vaksin Ayam Belum Terbiayakan / Biaya Pokok Penjualan Telur (Vaksin) Tanpa Stok belum tersedia tepat satu.');
+        }
+        $rows = DB::table('stok_produk_perencanaan')->where('id_pakan', $id)->orderBy('tgl')->orderBy('id_stok_telur')->lockForUpdate()->get();
+        $this->assertStock($rows, [], $date, $qty, $product->nm_produk);
+        $pcs = (float) $rows->sum('pcs');
+        $value = $pcs > 0 ? round($qty * (float) $rows->sum(fn ($s) => $s->pcs > 0 ? $s->total_rp + $s->biaya_dll : 0) / $pcs, 2) : 0;
+        if ($value <= 0) {
+            $this->fail('Harga pembelian tidak tersedia: '.$product->nm_produk.'.');
+        }
+        $last = DB::table('stok_produk_perencanaan')->where('no_nota', 'like', 'VAKKLR-%')->orderByDesc('id_stok_telur')->lockForUpdate()->value('no_nota');
+        $note = 'VAKKLR-'.($last ? (int) str_replace('VAKKLR-', '', $last) + 1 : 1000);
+        DB::table('stok_produk_perencanaan')->insert(['tgl' => $date, 'id_kandang' => $kandang, 'id_pakan' => $id, 'pcs' => 0, 'pcs_kredit' => $qty,
+            'total_rp' => $value, 'biaya_dll' => 0, 'no_nota' => $note, 'admin' => $admin, 'check' => 'Y']);
+        $text = 'Pemakaian vaksin '.$product->nm_produk.' - Kandang '.DB::table('kandang')->where('id_kandang', $kandang)->value('nm_kandang')
+            .($extra !== '' ? ' - '.$extra : '');
+        $now = now();
+        $batch = DB::table('impor_jurnal_perkiraan')->insertGetId(['nama_file' => 'Pemakaian Vaksin '.$note,
+            'hash_file' => hash('sha256', 'pemakaian vaksin|'.$note), 'periode_awal' => $date, 'periode_akhir' => $date,
+            'jumlah_transaksi' => 1, 'jumlah_detail' => 2, 'total_debit' => $value, 'total_kredit' => $value, 'status' => 'aktif',
+            'diimpor_oleh' => auth()->id(), 'created_at' => $now, 'updated_at' => $now]);
+        $line = ['id_impor_jurnal_perkiraan' => $batch, 'tanggal' => $date, 'nomor_transaksi' => $note, 'tipe_transaksi' => 'Pemakaian Vaksin',
+            'deskripsi' => $text, 'created_at' => $now, 'updated_at' => $now];
+        DB::table('jurnal_perkiraan')->insert([
+            $line + ['id_akun_perkiraan' => $cost[0]->id_akun_perkiraan, 'urutan_detail' => 1, 'debit' => $value, 'kredit' => 0],
+            $line + ['id_akun_perkiraan' => $asset[0]->id_akun_perkiraan, 'urutan_detail' => 2, 'debit' => 0, 'kredit' => $value],
+        ]);
     }
 
     private function product($products, int $id, string $category): void

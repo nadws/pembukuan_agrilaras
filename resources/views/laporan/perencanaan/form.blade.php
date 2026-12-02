@@ -34,14 +34,18 @@
                     <div class="col-lg-2"><label>Kg/karung</label><input readonly id="planning-full-bag" class="form-control"></div>
                     <div class="col-lg-3"><label>Kg/karung sisa</label><input readonly id="planning-bag-rest" class="form-control"></div>
                 </div>
-                @foreach(['pakan'=>'Pakan','obat_pakan'=>'Obat/vit dengan campuran pakan','obat_air'=>'Obat/vit dengan campuran air','obat_ayam'=>'Obat/ekor ayam'] as $category=>$label)
+                @foreach(['pakan'=>'Pakan','obat_pakan'=>'Obat/vit dengan campuran pakan','obat_air'=>'Obat/vit dengan campuran air','obat_ayam'=>'Obat/ekor ayam','vaksin'=>'Vaksin'] as $category=>$label)
                     @if($category !== 'pakan')<h5>{{ $label }}</h5>@endif
+                    @if($category === 'vaksin')
+                        @foreach($vaccineUsage as $v)<div class="mb-1">Sudah tercatat: <b>{{ $v->nm_produk }}</b> {{ $v->pcs_kredit + 0 }} ml ({{ $v->no_nota }})</div>@endforeach
+                        @if(!$readonly)<div class="text-muted small mb-2">Baris di bawah ditambahkan sebagai pemakaian baru (potong stok + jurnal Pemakaian Vaksin), sama seperti input vaksin di program kandang.</div>@endif
+                    @endif
                     <div id="planning-{{ $category }}">
                         @foreach(($values[$category] ?: ($readonly ? [] : [[]])) as $index=>$row)
                             @include('laporan.perencanaan.row', compact('category','index','row'))
                         @endforeach
                     </div>
-                    @if(!$readonly)<button type="button" class="btn btn-primary btn-sm mb-3 planning-add" data-category="{{ $category }}"><i class="fas fa-plus"></i> Tambah {{ $category === 'pakan' ? 'Pakan' : ($category === 'obat_pakan' ? 'Obat Pakan' : ($category === 'obat_air' ? 'Obat Air' : 'Obat Ayam')) }}</button>
+                    @if(!$readonly)<button type="button" class="btn btn-primary btn-sm mb-3 planning-add" data-category="{{ $category }}"><i class="fas fa-plus"></i> Tambah {{ $category === 'pakan' ? 'Pakan' : ($category === 'obat_pakan' ? 'Obat Pakan' : ($category === 'obat_air' ? 'Obat Air' : ($category === 'vaksin' ? 'Vaksin' : 'Obat Ayam'))) }}</button>
                         <template id="template-{{ $category }}">@include('laporan.perencanaan.row', ['category'=>$category,'index'=>'__INDEX__','row'=>[]])</template>
                     @endif
                     @if($category === 'pakan')<div class="row mb-3"><div class="col-lg-3 offset-lg-7"><label>Total Pakan (Gr)</label><input readonly id="planning-total" class="form-control"></div></div>@endif
