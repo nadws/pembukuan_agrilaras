@@ -59,11 +59,15 @@
                     $ruteTerdaftar = DB::table('permission')->pluck('url');
                     $ruteBoleh = collect();
                     if (auth()->check()) {
-                        $ruteBoleh = DB::table('permission_role as pr')
+                        $izin = DB::table('permission_role as pr')
                             ->join('permission_button as b', 'b.id_permission_button', '=', 'pr.id_permission_button')
                             ->join('permission as p', 'p.id_permission', '=', 'b.permission_id')
                             ->where('pr.posisi_id', (int) auth()->user()->posisi_id)
-                            ->pluck('p.url');
+                            ->get(['p.url', 'p.id_induk']);
+                        // Izin sub-halaman ikut membuka menu induknya, agar menu tidak hilang bila induk lupa dicentang.
+                        $ruteBoleh = $izin->pluck('url')->merge(
+                            DB::table('permission')->whereIn('id_permission', $izin->pluck('id_induk')->filter())->pluck('url')
+                        );
                     }
                 @endphp
                 @foreach ($navbar as $d)
