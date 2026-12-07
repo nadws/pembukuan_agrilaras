@@ -44,12 +44,11 @@ class PenjualanTelurApiController extends Controller
             ->leftJoin('customer as c2', 'c2.id_customer', '=', 'i.id_customer2')
             ->leftJoin('telur_produk as p', 'p.id_produk_telur', '=', 'i.id_produk')
             ->when($lokasi !== null, fn ($q) => $q->where('i.lokasi', $lokasi), fn ($q) => $q->whereIn('i.lokasi', ['mtd', 'alpa']))
-            ->when($joma, fn ($q) => $q->where('i.void', '<>', 'Y'))
             ->whereBetween('i.tgl', [$validated['tgl1'], $validated['tgl2']])
             ->orderBy('i.urutan')
             ->orderBy('i.id_invoice_telur')
             ->get([
-                'i.id_invoice_telur', 'i.no_nota', 'i.tgl', 'i.tipe', 'i.status', 'i.lokasi',
+                'i.id_invoice_telur', 'i.no_nota', 'i.tgl', 'i.tipe', 'i.status', 'i.lokasi', 'i.void',
                 'i.id_customer', 'c.nm_customer', 'c.kode_customer', 'i.id_customer2', 'c2.nm_customer as nm_customer2',
                 'i.id_produk', 'p.nm_telur', 'i.pcs', 'i.kg', 'i.kg_jual', 'i.rp_satuan', 'i.total_rp', 'i.admin',
             ]);
@@ -158,6 +157,7 @@ class PenjualanTelurApiController extends Controller
                 'kode_gudang' => self::KODE_GUDANG_JOMA[$first->lokasi] ?? null,
                 'kode_pelanggan' => (string) ($first->kode_customer ?? ''),
                 'keterangan' => 'PENJUALAN TELUR',
+                'batal' => $first->void === 'Y',
                 'barang' => array_values(array_filter($barang, fn ($b) => $b['jumlah'] > 0)),
                 'catatan' => $catatan,
             ];

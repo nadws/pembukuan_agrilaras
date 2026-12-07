@@ -39,10 +39,17 @@ class PenjualanJomaCek extends Command
         $notas = collect(json_decode($api->__invoke($request)->getContent(), true)['data']);
 
         $adaCatatan = 0;
+        $batal = 0;
         $tidakCocok = [];
         $alasan = [];
 
         foreach ($notas as $nota) {
+            if ($nota['batal']) {
+                $batal++;
+
+                continue;
+            }
+
             foreach ($nota['catatan'] as $pesan) {
                 $alasan[$pesan] = ($alasan[$pesan] ?? 0) + 1;
             }
@@ -63,7 +70,7 @@ class PenjualanJomaCek extends Command
             }
         }
 
-        $this->info('Nota dikirim: '.$notas->count().' (siap: '.($notas->count() - $adaCatatan).', ada catatan: '.$adaCatatan.')');
+        $this->info('Nota dikirim: '.$notas->count().' (siap: '.($notas->count() - $adaCatatan - $batal).', ada catatan: '.$adaCatatan.', dibatalkan: '.$batal.')');
         $this->line('Total nota tidak cocok dengan database: '.count($tidakCocok));
 
         foreach ($alasan as $pesan => $jumlah) {
