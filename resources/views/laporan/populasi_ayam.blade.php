@@ -26,7 +26,7 @@
                             <th rowspan="2" class="pop-kandang">KANDANG</th>
                             @foreach ($perTahun as $tahun => $bln)<th colspan="{{ count($bln) }}" class="pop-year">{{ $tahun }}</th>@endforeach
                         </tr>
-                        <tr>@foreach ($periode as $p)<th>{{ strtoupper($p->translatedFormat('M')) }}</th>@endforeach</tr>
+                        <tr>@foreach ($periode as $i => $p)<th class="{{ $i > 0 && $p->month === 1 ? 'pop-yr' : '' }}">{{ strtoupper($p->translatedFormat('M')) }}</th>@endforeach</tr>
                     </thead>
                     <tbody>
                         @forelse ($rows as $row)
@@ -35,11 +35,11 @@
                                     {{ $row['kandang']->nm_kandang }}
                                     @if ($row['tutup'])<span class="pop-badge" title="Input populasi terakhir {{ $row['tutup']->format('d/m/Y') }}">Selesai {{ $row['tutup']->translatedFormat('M y') }}</span>@endif
                                 </td>
-                                @foreach ($row['sel'] as $sel)
+                                @foreach ($row['sel'] as $i => $sel)
                                     @if ($sel)
-                                        <td><a class="pop-link" href="{{ route('laporan.populasi-ayam.detail', ['kandang' => $row['kandang']->id_kandang, 'bulan' => $sel['ym']] + $query) }}">{{ number_format($sel['nilai'], 0, ',', '.') }}</a></td>
+                                        <td class="{{ $i > 0 && $periode[$i]->month === 1 ? 'pop-yr' : '' }}"><a class="pop-link" href="{{ route('laporan.populasi-ayam.detail', ['kandang' => $row['kandang']->id_kandang, 'bulan' => $sel['ym']] + $query) }}">{{ number_format($sel['nilai'], 0, ',', '.') }}</a></td>
                                     @else
-                                        <td class="pop-empty">–</td>
+                                        <td class="pop-empty {{ $i > 0 && $periode[$i]->month === 1 ? 'pop-yr' : '' }}">–</td>
                                     @endif
                                 @endforeach
                             </tr>
@@ -48,7 +48,7 @@
                         @endforelse
                     </tbody>
                     <tfoot>
-                        <tr><td class="pop-kandang">TOTAL</td>@foreach ($total as $t)<td>{{ $t === null ? '–' : number_format($t, 0, ',', '.') }}</td>@endforeach</tr>
+                        <tr><td class="pop-kandang">TOTAL</td>@foreach ($total as $i => $t)<td class="{{ $i > 0 && $periode[$i]->month === 1 ? 'pop-yr' : '' }}">{{ $t === null ? '–' : number_format($t, 0, ',', '.') }}</td>@endforeach</tr>
                     </tfoot>
                 </table>
             </div>
@@ -81,7 +81,8 @@
             .pop-table{border-collapse:collapse;font-size:13px;min-width:100%;white-space:nowrap}
             .pop-table th,.pop-table td{border:1px solid #d5dbe5;padding:5px 9px;text-align:right}
             .pop-table thead th{background:#eef2f8;color:#1f3767;font-weight:700;text-align:center;font-size:12px}
-            .pop-table .pop-year{background:#dfe7f3}
+            .pop-table .pop-year{background:#dfe7f3;border-left:2px solid #1f3767;border-right:2px solid #1f3767}
+            .pop-table .pop-yr{border-left:2px solid #1f3767}
             .pop-table .pop-kandang{text-align:left;position:sticky;left:0;background:#fff;font-weight:700;min-width:150px;z-index:1}
             .pop-table thead .pop-kandang{background:#eef2f8;vertical-align:middle;z-index:2}
             .pop-table tfoot td{background:#eef2f8;font-weight:700;border-top:2px solid #1f3767}
