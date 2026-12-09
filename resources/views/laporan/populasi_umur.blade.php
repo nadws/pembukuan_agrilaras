@@ -14,7 +14,7 @@
         @endif
 
         @if ($start)
-            @php $jenisList = ['sisa' => 'Sisa', 'masuk' => 'Ayam baru masuk', 'mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir']; @endphp
+            @php $jenisList = ['mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir', 'masuk' => 'Ayam baru masuk', 'sisa' => 'Sisa']; @endphp
             <div class="pop-wrap">
                 <table class="pop-table">
                     <thead>
@@ -38,8 +38,8 @@
                         </tr>
                         @foreach ($periode as $i => $p)
                             @foreach ($jenisList as $jenis => $label)
-                                <tr class="{{ $jenis === 'sisa' ? 'pop-main' : 'pop-sub' }}">
-                                    @if ($jenis === 'sisa')
+                                <tr class="{{ $loop->first ? 'pop-main ' : '' }}{{ $jenis === 'sisa' ? 'pop-result' : 'pop-sub' }}">
+                                    @if ($loop->first)
                                         <td class="pop-kandang" rowspan="5">{{ $p->year }}</td>
                                         <td class="pop-jenis" rowspan="5">{{ strtoupper($p->translatedFormat('M')) }}</td>
                                     @endif
@@ -91,6 +91,7 @@
             .pop-table thead th.pop-kandang,.pop-table thead th.pop-jenis,.pop-table thead th.pop-jenis2{background:#eef2f8;z-index:2}
             .pop-table tr.pop-main td{border-top:2px solid #9aa5b8}
             .pop-table tr.pop-sub td{font-size:12px;color:#6b7280}
+            .pop-table tr.pop-result td{font-weight:700;color:#111827}
             .pop-table tr.pop-sub td.pop-jenis2{padding-left:18px}
             .pop-table .pop-total{font-weight:700;background:#f5f8ff}
             .pop-table tbody tr:hover td{background:#f5f8ff}

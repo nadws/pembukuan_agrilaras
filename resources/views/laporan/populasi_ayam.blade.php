@@ -28,12 +28,13 @@
                             <th rowspan="2" class="pop-jenis">JENIS</th>
                             <th rowspan="2" title="Populasi sebelum bulan pertama">AWAL</th>
                             @foreach ($perTahun as $tahun => $bln)<th colspan="{{ count($bln) }}" class="pop-year">{{ $tahun }}</th>@endforeach
+                            <th rowspan="2" class="pop-total" title="Sisa: sisa akhir periode. Mati/Jual/Afkir: jumlah selama periode.">TOTAL PERIODE</th>
                         </tr>
                         <tr>@foreach ($periode as $i => $p)<th class="{{ $i > 0 && $p->month === 1 ? 'pop-yr' : '' }}">{{ strtoupper($p->translatedFormat('M')) }}</th>@endforeach</tr>
                     </thead>
                     <tbody>
                         @forelse ($rows as $row)
-                            @foreach (['sisa' => 'Sisa', 'mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir'] as $jenis => $label)
+                            @foreach (['mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir', 'masuk' => 'Ayam baru masuk', 'sisa' => 'Sisa'] as $jenis => $label)
                                 <tr class="{{ $row['tutup'] ? 'pop-off' : '' }} {{ $jenis !== 'sisa' ? 'pop-sub' : 'pop-main' }}">
                                     <td class="pop-kandang">
                                         @if ($jenis === 'sisa')
@@ -50,23 +51,30 @@
                                         @elseif ($jenis === 'sisa')
                                             <td class="{{ $yr }}"><a class="pop-link" href="{{ route('laporan.populasi-ayam.detail', ['kandang' => $row['kandang']->id_kandang, 'bulan' => $sel['ym']] + $query) }}">{{ number_format($sel['nilai'], 0, ',', '.') }}</a></td>
                                         @else
-                                            <td class="{{ $yr }}">{{ number_format($sel[$jenis], 0, ',', '.') }}</td>
+                                            <td class="{{ $yr }}">{{ $jenis === 'masuk' && $sel[$jenis] == 0 ? '–' : number_format($sel[$jenis], 0, ',', '.') }}</td>
                                         @endif
                                     @endforeach
+                                    @php
+                                        $vals = collect($row['sel'])->map(fn ($s) => $s ? ($jenis === 'sisa' ? $s['nilai'] : $s[$jenis]) : null)->filter(fn ($v) => $v !== null);
+                                        $tot = $jenis === 'sisa' ? $vals->last() : $vals->sum();
+                                    @endphp
+                                    <td class="pop-total">{{ $tot === null ? '–' : number_format($tot, 0, ',', '.') }}</td>
                                 </tr>
                             @endforeach
                         @empty
-                            <tr><td colspan="{{ count($periode) + 1 }}" class="text-center text-muted py-4">Tidak ada kandang berisi ayam pada periode ini.</td></tr>
+                            <tr><td colspan="{{ count($periode) + 4 }}" class="text-center text-muted py-4">Tidak ada kandang berisi ayam pada periode ini.</td></tr>
                         @endforelse
                     </tbody>
                     <tfoot>
-                        @foreach (['sisa' => 'Sisa', 'keluar' => 'Keluar (mati+jual+afkir)'] as $jenis => $label)
+                        @foreach (['keluar' => 'KELUAR', 'masuk' => 'AYAM BARU MASUK', 'sisa' => 'SISA'] as $jenis => $label)
                             <tr>
-                                <td class="pop-kandang" colspan="2">TOTAL {{ $jenis === 'sisa' ? 'SISA' : 'KELUAR' }}</td>
+                                <td class="pop-kandang" colspan="2">TOTAL {{ $label }}</td>
                                 <td>{{ $jenis === 'sisa' ? number_format(collect($rows)->sum(fn ($r) => $r['awal'] ?? 0), 0, ',', '.') : '' }}</td>
                                 @foreach ($total[$jenis] as $i => $t)
                                     <td class="{{ $i > 0 && $periode[$i]->month === 1 ? 'pop-yr' : '' }}">{{ $t === null ? '–' : number_format($t, 0, ',', '.') }}</td>
                                 @endforeach
+                                @php $tt = $jenis === 'sisa' ? collect($total['sisa'])->filter(fn ($v) => $v !== null)->last() : array_sum($total[$jenis]); @endphp
+                                <td class="pop-total">{{ $tt === null ? '–' : number_format($tt, 0, ',', '.') }}</td>
                             </tr>
                         @endforeach
                     </tfoot>
@@ -107,6 +115,7 @@
             .pop-table thead .pop-kandang{background:#eef2f8;vertical-align:middle;z-index:2}
             .pop-table .pop-jenis{position:sticky;left:150px;background:#fff;z-index:1;text-align:left;color:#4b5563;min-width:70px}
             .pop-table thead .pop-jenis{background:#eef2f8;z-index:2}
+            .pop-table .pop-total{font-weight:700;background:#f5f8ff;border-left:2px solid #1f3767}
             .pop-table tr.pop-sub{display:none}
             .pop-table.detail-on tr.pop-sub{display:table-row}
             .pop-table tr.pop-sub td{font-size:12px;color:#6b7280}

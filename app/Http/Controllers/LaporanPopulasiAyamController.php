@@ -296,7 +296,7 @@ class LaporanPopulasiAyamController extends Controller
             ->selectRaw('id_kandang, MAX(tgl) as t')->pluck('t', 'id_kandang');
 
         $rows = [];
-        $total = ['sisa' => array_fill(0, count($periode), null), 'keluar' => array_fill(0, count($periode), null), 'mati' => array_fill(0, count($periode), null), 'jual' => array_fill(0, count($periode), null), 'afkir' => array_fill(0, count($periode), null)];
+        $total = ['sisa' => array_fill(0, count($periode), null), 'keluar' => array_fill(0, count($periode), null), 'mati' => array_fill(0, count($periode), null), 'jual' => array_fill(0, count($periode), null), 'afkir' => array_fill(0, count($periode), null), 'masuk' => array_fill(0, count($periode), null)];
         foreach (DB::table('kandang')->orderBy('nm_kandang')->get() as $k) {
             $sisa = (int) $k->stok_awal - (int) ($sebelum[$k->id_kandang] ?? 0);
             // Populasi awal = sisa sebelum bulan pertama; kosong kalau chick in terjadi di dalam periode.
@@ -317,9 +317,10 @@ class LaporanPopulasiAyamController extends Controller
                     continue;
                 }
 
-                $sel[] = ['nilai' => $sisa, 'ym' => $ym, 'mati' => (int) ($m->mati ?? 0), 'jual' => (int) ($m->jual ?? 0), 'afkir' => (int) ($m->afkir ?? 0)];
+                $masuk = $k->chick_in && substr($k->chick_in, 0, 7) === $ym ? (int) $k->stok_awal : 0;
+                $sel[] = ['nilai' => $sisa, 'ym' => $ym, 'mati' => (int) ($m->mati ?? 0), 'jual' => (int) ($m->jual ?? 0), 'afkir' => (int) ($m->afkir ?? 0), 'masuk' => $masuk];
                 $total['sisa'][$i] = ($total['sisa'][$i] ?? 0) + $sisa;
-                foreach (['mati', 'jual', 'afkir'] as $jenis) {
+                foreach (['mati', 'jual', 'afkir', 'masuk'] as $jenis) {
                     $total[$jenis][$i] = ($total[$jenis][$i] ?? 0) + $sel[count($sel) - 1][$jenis];
                 }
                 $keluar = $m ? (int) $m->mati + (int) $m->jual + (int) $m->afkir : 0;

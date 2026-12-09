@@ -7,7 +7,7 @@ use Maatwebsite\Excel\Concerns\FromArray;
 /** Tabel polos seperti Sheet2 ALD.xlsx: tanpa warna, tanpa tanda, sel kosong = tidak berlaku. */
 class PopulasiAyamExport implements FromArray
 {
-    private const JENIS = ['sisa' => 'Sisa', 'mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir'];
+    private const JENIS = ['mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir', 'masuk' => 'Ayam baru masuk', 'sisa' => 'Sisa'];
 
     public function __construct(private array $periode, private array $rows, private array $total)
     {
@@ -23,21 +23,36 @@ class PopulasiAyamExport implements FromArray
             $bulan[] = strtoupper($p->translatedFormat('M'));
             $lastYear = $p->year;
         }
+        $tahun[] = 'TOTAL PERIODE';
+        $bulan[] = '';
 
         $data = [$tahun, $bulan];
         foreach ($this->rows as $row) {
             foreach (self::JENIS as $jenis => $label) {
                 $line = [$jenis === 'sisa' ? $row['kandang']->nm_kandang : '', $label, $jenis === 'sisa' ? $row['awal'] : null];
+                $vals = [];
                 foreach ($row['sel'] as $sel) {
-                    $line[] = $sel ? ($jenis === 'sisa' ? $sel['nilai'] : $sel[$jenis]) : null;
+                    $vals[] = $sel ? ($jenis === 'sisa' ? $sel['nilai'] : $sel[$jenis]) : null;
                 }
-                $data[] = $line;
+                $data[] = array_merge($line, $vals, [$this->totalPeriode($jenis, $vals)]);
             }
         }
         foreach (self::JENIS as $jenis => $label) {
-            $data[] = array_merge(['TOTAL', $label, $jenis === 'sisa' ? array_sum(array_column($this->rows, 'awal')) : null], $this->total[$jenis]);
+            $data[] = array_merge(
+                ['TOTAL', $label, $jenis === 'sisa' ? array_sum(array_column($this->rows, 'awal')) : null],
+                $this->total[$jenis],
+                [$this->totalPeriode($jenis, $this->total[$jenis])]
+            );
         }
 
         return $data;
+    }
+
+    /** Sisa = nilai bulan terakhir; mati/jual/afkir = jumlah selama periode. */
+    private function totalPeriode(string $jenis, array $vals): ?float
+    {
+        $nilai = array_values(array_filter($vals, fn ($v) => $v !== null));
+
+        return $jenis === 'sisa' ? ($nilai ? end($nilai) : null) : array_sum($nilai);
     }
 }
