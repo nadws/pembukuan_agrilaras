@@ -337,33 +337,30 @@
                     </table>
                 </div>
             </div>
+        @php
+            $bb = fn ($row) => route('pembukuan-baru.buku-besar.detail', ['id' => $row->id_akun_perkiraan, 'tgl1' => $startDate->toDateString(), 'tgl2' => $currentCutoff->toDateString()]);
+        @endphp
         <div class="row g-3 mb-4">
             <div class="col-lg-6">
                 <div class="card border-0 shadow-sm h-100 bank-cost-report">
                     <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center mb-2">
-                    <div><h5 class="mb-0">Laporan Bank Cost</h5><small class="text-muted">Filter akun 110102, 110113, 210101 · tanpa utang usaha ·
-                        @if(!empty($bankCostExclusions))
-                            @foreach($bankCostExclusions as $exc)<code>{{ $exc['pola'] }}</code>{{ !$loop->last ? ', ' : '' }}@endforeach
-                        @endif</small></div>
+                    <div><h5 class="mb-0">Laporan Bank Cost</h5><small class="text-muted">Akun 110102, 110113, 210101 · tanpa utang usaha · saldo s/d akhir periode = buku besar</small></div>
                     <strong class="text-primary">{{ $fmt($bankCostTotal) }}</strong>
                 </div>
-                <div class="withdrawal-report bank-cost-report table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Nama Akun</th><th class="amount">Debit</th><th class="amount">Kredit</th><th class="amount">Total</th></tr></thead><tbody>
-                @forelse($bankCostRows as $row)<tr><td><strong>{{ $row->nama }}</strong><small class="d-block text-muted">{{ $row->kode_perkiraan }}</small></td><td class="amount">{{ $fmt($row->debit) }}</td><td class="amount">{{ $fmt($row->kredit) }}</td><td class="amount">{{ $fmt($row->total) }}</td></tr>@empty<tr><td colspan="4" class="text-center text-muted">Tidak ada transaksi bank cost.</td></tr>@endforelse
-                @if($bankCostRows->isNotEmpty())<tr class="total-row"><td>Total</td><td class="amount">{{ $fmt($bankCostDebit) }}</td><td class="amount">{{ $fmt($bankCostCredit) }}</td><td class="amount">{{ $fmt($bankCostTotal) }}</td></tr>@endif
+                <div class="withdrawal-report bank-cost-report table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Nama Akun</th><th class="amount">Debit</th><th class="amount">Kredit</th><th class="amount">Saldo</th></tr></thead><tbody>
+                @forelse($bankCostRows as $row)<tr><td><a href="{{ $bb($row) }}" class="detail-link"><strong>{{ $row->nama }}</strong></a><small class="d-block text-muted">{{ $row->kode_perkiraan }}</small></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Lihat detail buku besar">{{ $fmt($row->debit) }}</a></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Lihat detail buku besar">{{ $fmt($row->kredit) }}</a></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Saldo awal + debit - kredit, lihat detail buku besar">{{ $fmt($row->total) }}</a></td></tr>@empty<tr><td colspan="4" class="text-center text-muted">Tidak ada transaksi bank cost.</td></tr>@endforelse
+                @if($bankCostRows->isNotEmpty())<tr class="total-row"><td>Saldo</td><td class="amount">{{ $fmt($bankCostDebit) }}</td><td class="amount">{{ $fmt($bankCostCredit) }}</td><td class="amount">{{ $fmt($bankCostTotal) }}</td></tr>@endif
                 </tbody></table></div>
                     </div>
                 </div>
             </div>
             <div class="col-lg-6">
                 <div class="card border-0 shadow-sm h-100 bank-project-report"><div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center mb-2"><div><h5 class="mb-0">Laporan Bank Proyek</h5><small class="text-muted">Akun 110101 dan 110114 ·
-                        @if(!empty($bankProjectExclusions))
-                            tanpa @foreach($bankProjectExclusions as $exc)<code>{{ $exc['pola'] }}</code>{{ !$loop->last ? ', ' : '' }}@endforeach
-                        @endif</small></div><strong class="text-primary">{{ $fmt($bankProjectTotal) }}</strong></div>
-                    <div class="withdrawal-report bank-project-report table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Nama Akun</th><th class="amount">Debit</th><th class="amount">Kredit</th><th class="amount">Total</th></tr></thead><tbody>
-                    @forelse($bankProjectRows as $row)<tr><td><strong>{{ $row->nama }}</strong><small class="d-block text-muted">{{ $row->kode_perkiraan }}</small></td><td class="amount">{{ $fmt($row->debit) }}</td><td class="amount">{{ $fmt($row->kredit) }}</td><td class="amount">{{ $fmt($row->total) }}</td></tr>@empty<tr><td colspan="4" class="text-center text-muted">Tidak ada transaksi bank proyek.</td></tr>@endforelse
-                    @if($bankProjectRows->isNotEmpty())<tr class="total-row"><td>Total</td><td class="amount">{{ $fmt($bankProjectDebit) }}</td><td class="amount">{{ $fmt($bankProjectCredit) }}</td><td class="amount">{{ $fmt($bankProjectTotal) }}</td></tr>@endif
+                    <div class="d-flex justify-content-between align-items-center mb-2"><div><h5 class="mb-0">Laporan Bank Proyek</h5><small class="text-muted">Akun 110101 dan 110114 · saldo s/d akhir periode = buku besar</small></div><strong class="text-primary">{{ $fmt($bankProjectTotal) }}</strong></div>
+                    <div class="withdrawal-report bank-project-report table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Nama Akun</th><th class="amount">Debit</th><th class="amount">Kredit</th><th class="amount">Saldo</th></tr></thead><tbody>
+                    @forelse($bankProjectRows as $row)<tr><td><a href="{{ $bb($row) }}" class="detail-link"><strong>{{ $row->nama }}</strong></a><small class="d-block text-muted">{{ $row->kode_perkiraan }}</small></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Lihat detail buku besar">{{ $fmt($row->debit) }}</a></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Lihat detail buku besar">{{ $fmt($row->kredit) }}</a></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Saldo awal + debit - kredit, lihat detail buku besar">{{ $fmt($row->total) }}</a></td></tr>@empty<tr><td colspan="4" class="text-center text-muted">Tidak ada transaksi bank proyek.</td></tr>@endforelse
+                    @if($bankProjectRows->isNotEmpty())<tr class="total-row"><td>Saldo</td><td class="amount">{{ $fmt($bankProjectDebit) }}</td><td class="amount">{{ $fmt($bankProjectCredit) }}</td><td class="amount">{{ $fmt($bankProjectTotal) }}</td></tr>@endif
                     </tbody></table></div>
                 </div></div>
             </div>

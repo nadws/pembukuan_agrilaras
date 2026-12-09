@@ -1386,7 +1386,7 @@
                             data-pakan-kuml="{{ $k->kg_pakan_kuml / 1000 }}"
                             data-telur-kuml="{{ $k->kuml_kg - $k->kuml_pcs / 180 }}">
                             <td align="center" class="kandang baris-kandang2 freeze-cell1_td td_layer"
-                                data-id="{{ $k->id_kandang }}" tgl="{{ $tgl }}">
+                                data-id="{{ $k->id_kandang }}" tgl="{{ $tgl }}" data-ayam-akhir="{{ $k->stok_awal - $k->pop_kurang }}">
                                 <table width="100%">
                                     <tr>
                                         <td>kndg</td>
@@ -1504,7 +1504,7 @@
                                     <tr>
                                         <td align="left" data-bs-toggle="tooltip" data-bs-placement="top"
                                             title="Total Pendapatan LRK2 = jual telur + jual ayam (jurnal 400001 & 400002), kumulatif">
-                                            ttl Profit</td>
+                                            Revenue</td>
                                         <td align="left">:<span class="txt-telur-kg"></span></td>
                                     </tr>
                                     <tr>
@@ -1538,7 +1538,7 @@
                                     </tr>
                                     <tr>
                                         <td align="left" data-bs-toggle="tooltip" data-bs-placement="top"
-                                            title="ttl Profit dikurangi semua biaya di atas">Profit - B</td>
+                                            title="Revenue dikurangi semua biaya di atas">Profit - B</td>
                                         <td align="left">:<span class="txt-laba"></span></td>
                                     </tr>
                                     <tr>
@@ -1546,6 +1546,12 @@
                                             title="Profit-B dibagi total kg telur bersih kumulatif">PNL / ttl kg
                                         </td>
                                         <td align="left">:<span class="txt-rata"></span></td>
+                                    </tr>
+                                    <tr>
+                                        <td align="left" data-bs-toggle="tooltip" data-bs-placement="top"
+                                            title="Profit-B dibagi ayam akhir (stok awal - mati - jual)">Profit - B / ayam akhir
+                                        </td>
+                                        <td align="left">:<span class="txt-laba-ayam"></span></td>
                                     </tr>
                                 </table>
                             </td>
@@ -1964,6 +1970,11 @@
 
                         $row.find('.txt-rata')
                             .text(response.rata ?? 0);
+
+                        var ayamAkhir = parseFloat($row.data('ayam-akhir')) || 0;
+                        var laba = parseFloat(String(response.laba ?? 0).replace(/,/g, '')) || 0;
+                        $row.find('.txt-laba-ayam')
+                            .text(ayamAkhir ? Math.round(laba / ayamAkhir).toLocaleString('en-US') : 0);
                     },
                     error: function() {
                         /*

@@ -106,11 +106,11 @@ class LaporanAkhirBulanController extends Controller
         $bankCostRows = $this->queryBankCost($startDate, $currentCutoff);
         $bankCostDebit = (float) $bankCostRows->sum('debit');
         $bankCostCredit = (float) $bankCostRows->sum('kredit');
-        $bankCostTotal = $bankCostDebit - $bankCostCredit;
+        $bankCostTotal = (float) $bankCostRows->sum('total');
         $bankProjectRows = $this->queryBankProject($startDate, $currentCutoff);
         $bankProjectDebit = (float) $bankProjectRows->sum('debit');
         $bankProjectCredit = (float) $bankProjectRows->sum('kredit');
-        $bankProjectTotal = $bankProjectDebit - $bankProjectCredit;
+        $bankProjectTotal = (float) $bankProjectRows->sum('total');
 
         // 3. Laporan Uang Penjualan (load from saved setting if no query params)
         $savedPenjualan = $this->getSavedSetting('penjualan', ['faktur_penjualan', 'penerimaan_penjualan'], $defaultPenjualanAccountIds, $userId);
@@ -203,8 +203,6 @@ class LaporanAkhirBulanController extends Controller
             // Keterangan pengecualian (config + tambahan via setting, tanpa ubah database)
             'penarikanExclusions' => $this->exclusionRows('penarikan'),
             'penjualanExclusions' => $this->exclusionRows('penjualan'),
-            'bankCostExclusions' => $this->exclusionRows('bank_cost'),
-            'bankProjectExclusions' => $this->exclusionRows('bank_project'),
             'kodeAkun' => $kodeAkun,
             'kodeAkunPenjualan' => $kodeAkunPenjualan,
             'telur' => $this->ringkasanTelur($startDate, $currentCutoff, (float) $rows->sum('previous'), (float) $rows->sum('current')),
@@ -711,48 +709,33 @@ class LaporanAkhirBulanController extends Controller
 
     private function queryBankCost(Carbon $startDate, Carbon $currentCutoff)
     {
+        return $this->querySaldoBank(['110102', '110113', '210101'], $startDate, $currentCutoff, true);
+    }
+
+    private function queryBankProject(Carbon $startDate, Carbon $currentCutoff)
+    {
+        return $this->querySaldoBank(['110101', '110114'], $startDate, $currentCutoff);
+    }
+
+    // Saldo = rumus buku besar: semua jurnal aktif SUM(debit - kredit) kumulatif s/d cutoff; debit/kredit = mutasi periode.
+    private function querySaldoBank(array $kode, Carbon $startDate, Carbon $currentCutoff, bool $tanpaUtangUsaha = false)
+    {
+        $from = $startDate->toDateString();
+
         return DB::table('akun_perkiraan as a')
             ->join('jurnal_perkiraan as j', 'j.id_akun_perkiraan', '=', 'a.id_akun_perkiraan')
             ->join('impor_jurnal_perkiraan as i', function ($join) {
                 $join->on('i.id_impor_jurnal_perkiraan', '=', 'j.id_impor_jurnal_perkiraan')->where('i.status', 'aktif');
             })
-            ->whereIn('a.kode_perkiraan', ['110102', '110113', '210101'])
-            ->where('a.nama', 'not like', '%Utang usaha%')
-            ->whereBetween('j.tanggal', [$startDate->toDateString(), $currentCutoff->toDateString()])
-            ->where(function ($q) {
-                $exclusions = $this->effectiveExclusions('bank_cost');
-                $q->whereNull('j.deskripsi')->orWhere(function ($w) use ($exclusions) {
-                    foreach ($exclusions as $pattern) {
-                        $w->where('j.deskripsi', 'not like', $pattern);
-                    }
-                });
-            })
+            ->whereIn('a.kode_perkiraan', $kode)
+            ->when($tanpaUtangUsaha, fn ($q) => $q->where('a.nama', 'not like', '%Utang usaha%'))
+            ->where('j.tanggal', '<=', $currentCutoff->toDateString())
             ->select('a.id_akun_perkiraan', 'a.kode_perkiraan', 'a.nama')
-            ->selectRaw('COALESCE(SUM(j.debit),0) debit, COALESCE(SUM(j.kredit),0) kredit')
+            ->selectRaw('COALESCE(SUM(CASE WHEN j.tanggal >= ? THEN j.debit ELSE 0 END),0) debit, COALESCE(SUM(CASE WHEN j.tanggal >= ? THEN j.kredit ELSE 0 END),0) kredit, COALESCE(SUM(j.debit - j.kredit),0) saldo', [$from, $from])
             ->groupBy('a.id_akun_perkiraan', 'a.kode_perkiraan', 'a.nama')
             ->orderBy('a.kode_perkiraan')->get()
-            ->map(function ($row) { $row->debit = (float) $row->debit; $row->kredit = (float) $row->kredit; $row->total = $row->debit - $row->kredit; return $row; })
-            ->filter(fn ($row) => $row->debit != 0 || $row->kredit != 0)->values();
-    }
-
-    private function queryBankProject(Carbon $startDate, Carbon $currentCutoff)
-    {
-        return DB::table('akun_perkiraan as a')->join('jurnal_perkiraan as j', 'j.id_akun_perkiraan', '=', 'a.id_akun_perkiraan')
-            ->join('impor_jurnal_perkiraan as i', function ($join) { $join->on('i.id_impor_jurnal_perkiraan', '=', 'j.id_impor_jurnal_perkiraan')->where('i.status', 'aktif'); })
-            ->whereIn('a.kode_perkiraan', ['110101', '110114'])
-            ->whereBetween('j.tanggal', [$startDate->toDateString(), $currentCutoff->toDateString()])
-            ->where(function ($q) {
-                $exclusions = $this->effectiveExclusions('bank_project');
-                $q->whereNull('j.deskripsi')->orWhere(function ($w) use ($exclusions) {
-                    foreach ($exclusions as $pattern) {
-                        $w->where('j.deskripsi', 'not like', $pattern);
-                    }
-                });
-            })
-            ->select('a.id_akun_perkiraan', 'a.kode_perkiraan', 'a.nama')->selectRaw('COALESCE(SUM(j.debit),0) debit, COALESCE(SUM(j.kredit),0) kredit')
-            ->groupBy('a.id_akun_perkiraan', 'a.kode_perkiraan', 'a.nama')->orderBy('a.kode_perkiraan')->get()
-            ->map(function ($row) { $row->debit = (float) $row->debit; $row->kredit = (float) $row->kredit; $row->total = $row->debit - $row->kredit; return $row; })
-            ->filter(fn ($row) => $row->debit != 0 || $row->kredit != 0)->values();
+            ->map(function ($row) { $row->debit = (float) $row->debit; $row->kredit = (float) $row->kredit; $row->total = (float) $row->saldo; return $row; })
+            ->filter(fn ($row) => $row->debit != 0 || $row->kredit != 0 || round($row->total, 2) != 0)->values();
     }
 
     // Ringkasan telur format laporan kepala akunting: stok kg, penjualan, cash in flow, HPP & modal per kg.
