@@ -7,7 +7,7 @@ use Maatwebsite\Excel\Concerns\FromArray;
 /** Tabel polos seperti Sheet2 ALD.xlsx: tanpa warna, tanpa tanda, sel kosong = tidak berlaku. */
 class PopulasiAyamExport implements FromArray
 {
-    private const JENIS = ['mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir', 'masuk' => 'Ayam baru masuk', 'sisa' => 'Sisa'];
+    private const JENIS = ['mati' => 'Mati (-)', 'jual' => 'Jual (-)', 'afkir' => 'Afkir (-)', 'masuk' => 'Ayam baru masuk (+)', 'sisa' => 'Sisa (=)'];
 
     public function __construct(private array $periode, private array $rows, private array $total)
     {

@@ -14,7 +14,7 @@
         @endif
 
         @if ($start)
-            @php $jenisList = ['mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir', 'masuk' => 'Ayam baru masuk', 'sisa' => 'Sisa']; @endphp
+            @php $jenisList = ['mati' => 'Mati (-)', 'jual' => 'Jual (-)', 'afkir' => 'Afkir (-)', 'masuk' => 'Ayam baru masuk (+)', 'sisa' => 'Sisa (=)']; @endphp
             <div class="pop-wrap">
                 <table class="pop-table">
                     <thead>
@@ -30,7 +30,7 @@
                     <tbody>
                         <tr class="pop-main">
                             <td class="pop-kandang" colspan="2">AWAL</td>
-                            <td class="pop-jenis2">Sisa</td>
+                            <td class="pop-jenis2">Awal</td>
                             @foreach ($ringkasan['awal'][0] as $v)
                                 <td>{{ $v == 0 ? '–' : number_format($v, 0, ',', '.') }}</td>
                             @endforeach

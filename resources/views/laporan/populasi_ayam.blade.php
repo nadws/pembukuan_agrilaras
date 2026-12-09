@@ -34,7 +34,7 @@
                     </thead>
                     <tbody>
                         @forelse ($rows as $row)
-                            @foreach (['mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir', 'masuk' => 'Ayam baru masuk', 'sisa' => 'Sisa'] as $jenis => $label)
+                            @foreach (['mati' => 'Mati (-)', 'jual' => 'Jual (-)', 'afkir' => 'Afkir (-)', 'masuk' => 'Ayam baru masuk (+)', 'sisa' => 'Sisa (=)'] as $jenis => $label)
                                 <tr class="{{ $row['tutup'] ? 'pop-off' : '' }} {{ $jenis !== 'sisa' ? 'pop-sub' : 'pop-main' }}">
                                     <td class="pop-kandang">
                                         {{ $row['kandang']->nm_kandang }}
@@ -64,7 +64,7 @@
                         @endforelse
                     </tbody>
                     <tfoot>
-                        @foreach (['keluar' => 'KELUAR', 'masuk' => 'AYAM BARU MASUK', 'sisa' => 'SISA'] as $jenis => $label)
+                        @foreach (['keluar' => 'KELUAR (-)', 'masuk' => 'AYAM BARU MASUK (+)', 'sisa' => 'SISA (=)'] as $jenis => $label)
                             <tr>
                                 <td class="pop-kandang" colspan="2">TOTAL {{ $label }}</td>
                                 <td>{{ $jenis === 'sisa' ? number_format(collect($rows)->sum(fn ($r) => $r['awal'] ?? 0), 0, ',', '.') : '' }}</td>
