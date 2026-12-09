@@ -16,6 +16,8 @@ class PopulasiUmurExport implements FromArray
     public function array(): array
     {
         $data = [array_merge(['TAHUN', 'BULAN', 'JENIS'], array_map(fn ($u) => $u[0], $this->umur), ['TOTAL'])];
+        $awal = $this->ringkasan['awal'][0];
+        $data[] = array_merge(['AWAL', '', 'Sisa'], $awal, [array_sum($awal)]);
         foreach ($this->periode as $i => $p) {
             foreach (self::JENIS as $jenis => $label) {
                 $vals = $this->ringkasan[$jenis][$i];

@@ -26,6 +26,7 @@
                         <tr>
                             <th rowspan="2" class="pop-kandang">KANDANG</th>
                             <th rowspan="2" class="pop-jenis">JENIS</th>
+                            <th rowspan="2" title="Populasi sebelum bulan pertama">AWAL</th>
                             @foreach ($perTahun as $tahun => $bln)<th colspan="{{ count($bln) }}" class="pop-year">{{ $tahun }}</th>@endforeach
                         </tr>
                         <tr>@foreach ($periode as $i => $p)<th class="{{ $i > 0 && $p->month === 1 ? 'pop-yr' : '' }}">{{ strtoupper($p->translatedFormat('M')) }}</th>@endforeach</tr>
@@ -41,6 +42,7 @@
                                         @endif
                                     </td>
                                     <td class="pop-jenis">{{ $label }}</td>
+                                    <td>{{ $jenis !== 'sisa' ? '' : ($row['awal'] === null ? '–' : number_format($row['awal'], 0, ',', '.')) }}</td>
                                     @foreach ($row['sel'] as $i => $sel)
                                         @php $yr = $i > 0 && $periode[$i]->month === 1 ? 'pop-yr' : ''; @endphp
                                         @if (! $sel)
@@ -61,6 +63,7 @@
                         @foreach (['sisa' => 'Sisa', 'keluar' => 'Keluar (mati+jual+afkir)'] as $jenis => $label)
                             <tr>
                                 <td class="pop-kandang" colspan="2">TOTAL {{ $jenis === 'sisa' ? 'SISA' : 'KELUAR' }}</td>
+                                <td>{{ $jenis === 'sisa' ? number_format(collect($rows)->sum(fn ($r) => $r['awal'] ?? 0), 0, ',', '.') : '' }}</td>
                                 @foreach ($total[$jenis] as $i => $t)
                                     <td class="{{ $i > 0 && $periode[$i]->month === 1 ? 'pop-yr' : '' }}">{{ $t === null ? '–' : number_format($t, 0, ',', '.') }}</td>
                                 @endforeach

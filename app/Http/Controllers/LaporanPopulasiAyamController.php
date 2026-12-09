@@ -72,6 +72,7 @@ class LaporanPopulasiAyamController extends Controller
         $start = $end = null;
         $periode = [];
         $ringkasan = [];
+        $request->validate(['id_kandang' => ['nullable', 'integer']]);
 
         if ($request->filled('bulan_dari')) {
             $data = $request->validate([
@@ -87,7 +88,8 @@ class LaporanPopulasiAyamController extends Controller
             }
 
             [$periode, $rows] = $this->matriks($start, $end);
-            $ringkasan = $this->ringkasanUmur($periode, $rows);
+            $rows = $this->filterKandang($rows, $request->input('id_kandang'));
+            $ringkasan = $this->ringkasanUmur($periode, $rows, $start);
         }
 
         return view('laporan.populasi_umur', [
@@ -99,6 +101,8 @@ class LaporanPopulasiAyamController extends Controller
             'periode' => $periode,
             'umur' => self::UMUR,
             'ringkasan' => $ringkasan,
+            'kandangs' => DB::table('kandang')->orderBy('nm_kandang')->get(['id_kandang', 'nm_kandang']),
+            'idKandang' => $request->input('id_kandang'),
         ]);
     }
 
@@ -117,17 +121,36 @@ class LaporanPopulasiAyamController extends Controller
         }
 
         [$periode, $rows] = $this->matriks($start, $end);
+        $rows = $this->filterKandang($rows, $request->input('id_kandang'));
 
         return Excel::download(
-            new PopulasiUmurExport($periode, $this->ringkasanUmur($periode, $rows), self::UMUR),
+            new PopulasiUmurExport($periode, $this->ringkasanUmur($periode, $rows, $start), self::UMUR),
             "umur-ayam-{$start->format('Y-m')}-sampai-{$end->format('Y-m')}.xlsx"
         );
     }
 
-    /** $ringkasan[jenis][bulan][kelompok umur] = jumlah ayam semua kandang. */
-    private function ringkasanUmur(array $periode, array $rows): array
+    private function filterKandang(array $rows, $idKandang): array
     {
-        $ringkasan = [];
+        if (! $idKandang) {
+            return $rows;
+        }
+
+        return array_values(array_filter($rows, fn ($r) => (int) $r['kandang']->id_kandang === (int) $idKandang));
+    }
+
+    /** $ringkasan[jenis][bulan][kelompok umur] = jumlah ayam semua kandang; $ringkasan['awal'][0][kelompok umur] = populasi awal. */
+    private function ringkasanUmur(array $periode, array $rows, Carbon $start): array
+    {
+        $ringkasan = ['awal' => [array_fill(0, count(self::UMUR), 0)]];
+        foreach ($rows as $row) {
+            if ($row['awal'] === null) {
+                continue;
+            }
+            $b = $this->kelompokUmur(intdiv(Carbon::parse($row['kandang']->chick_in)->diffInDays($start->copy()->subDay()->endOfDay(), false), 7));
+            if ($b !== null) {
+                $ringkasan['awal'][0][$b] += $row['awal'];
+            }
+        }
         foreach (['sisa', 'mati', 'jual', 'afkir'] as $jenis) {
             $ringkasan[$jenis] = array_fill(0, count($periode), array_fill(0, count(self::UMUR), 0));
         }
@@ -272,6 +295,8 @@ class LaporanPopulasiAyamController extends Controller
         $total = ['sisa' => array_fill(0, count($periode), null), 'keluar' => array_fill(0, count($periode), null), 'mati' => array_fill(0, count($periode), null), 'jual' => array_fill(0, count($periode), null), 'afkir' => array_fill(0, count($periode), null)];
         foreach (DB::table('kandang')->orderBy('nm_kandang')->get() as $k) {
             $sisa = (int) $k->stok_awal - (int) ($sebelum[$k->id_kandang] ?? 0);
+            // Populasi awal = sisa sebelum bulan pertama; kosong kalau chick in terjadi di dalam periode.
+            $awalSisa = $k->chick_in && $k->chick_in < $start->toDateString() ? $sisa : null;
             $terakhir = $inputTerakhir[$k->id_kandang] ?? null;
             $selesai = $k->selesai === 'Y';
             $sel = [];
@@ -301,6 +326,7 @@ class LaporanPopulasiAyamController extends Controller
             }
             $rows[] = [
                 'kandang' => $k,
+                'awal' => $awalSisa,
                 'sel' => $sel,
                 'tutup' => $selesai && $terakhir ? Carbon::parse($terakhir) : null,
             ];

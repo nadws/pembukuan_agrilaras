@@ -3,7 +3,7 @@
         <div class="d-flex justify-content-end align-items-center flex-wrap gap-2">
             <div class="d-flex gap-2">
                 <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#parameterLaporan"><i class="fas fa-calendar-alt me-1"></i> Parameter Laporan</button>
-                @if ($start)<a href="{{ route('laporan.populasi-ayam.umur.export', ['bulan_dari' => $start->month, 'tahun_dari' => $start->year, 'bulan_sampai' => $end->month, 'tahun_sampai' => $end->year]) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel me-1"></i> Export Excel</a>@endif
+                @if ($start)<a href="{{ route('laporan.populasi-ayam.umur.export', ['bulan_dari' => $start->month, 'tahun_dari' => $start->year, 'bulan_sampai' => $end->month, 'tahun_sampai' => $end->year] + ($idKandang ? ['id_kandang' => $idKandang] : [])) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel me-1"></i> Export Excel</a>@endif
                 <a href="{{ route('laporan.populasi-ayam') }}" class="btn btn-light btn-sm">Populasi per Kandang</a>
             </div>
         </div>
@@ -28,6 +28,14 @@
                         <tr>@foreach ($umur as [$label])<th>{{ $label }}</th>@endforeach</tr>
                     </thead>
                     <tbody>
+                        <tr class="pop-main">
+                            <td class="pop-kandang" colspan="2">AWAL</td>
+                            <td class="pop-jenis2">Sisa</td>
+                            @foreach ($ringkasan['awal'][0] as $v)
+                                <td>{{ $v == 0 ? '–' : number_format($v, 0, ',', '.') }}</td>
+                            @endforeach
+                            <td class="pop-total">{{ array_sum($ringkasan['awal'][0]) == 0 ? '–' : number_format(array_sum($ringkasan['awal'][0]), 0, ',', '.') }}</td>
+                        </tr>
                         @foreach ($periode as $i => $p)
                             @foreach ($jenisList as $jenis => $label)
                                 <tr class="{{ $jenis === 'sisa' ? 'pop-main' : 'pop-sub' }}">
@@ -62,6 +70,8 @@
                     <h5 class="border-bottom pb-2 mb-4">Tanggal</h5>
                     <div class="row align-items-center mb-3"><label class="col-md-3 col-form-label">Dari Periode</label><div class="col-md-5"><select name="bulan_dari" class="form-select">@foreach ($months as $number => $name)<option value="{{ $number }}" @selected((int) request('bulan_dari', 1) === $number)>{{ $name }}</option>@endforeach</select></div><div class="col-md-4"><select name="tahun_dari" class="form-select">@foreach ($years as $year)<option value="{{ $year }}" @selected((int) request('tahun_dari', now()->year) === $year)>{{ $year }}</option>@endforeach</select></div></div>
                     <div class="row align-items-center"><label class="col-md-3 col-form-label">s/d Periode</label><div class="col-md-5"><select name="bulan_sampai" class="form-select">@foreach ($months as $number => $name)<option value="{{ $number }}" @selected((int) request('bulan_sampai', now()->month) === $number)>{{ $name }}</option>@endforeach</select></div><div class="col-md-4"><select name="tahun_sampai" class="form-select">@foreach ($years as $year)<option value="{{ $year }}" @selected((int) request('tahun_sampai', now()->year) === $year)>{{ $year }}</option>@endforeach</select></div></div>
+                    <h5 class="border-bottom pb-2 mb-4 mt-4">Kandang</h5>
+                    <div class="row align-items-center"><label class="col-md-3 col-form-label">Kandang</label><div class="col-md-9"><select name="id_kandang" class="form-select"><option value="">Semua kandang</option>@foreach ($kandangs as $kd)<option value="{{ $kd->id_kandang }}" @selected((string) request('id_kandang', $idKandang) === (string) $kd->id_kandang)>{{ $kd->nm_kandang }}</option>@endforeach</select></div></div>
                     <div class="text-muted small mt-3">Maksimal 24 bulan.</div>
                 </div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary">Tampilkan Laporan</button></div></form>
             </div></div>

@@ -15,8 +15,8 @@ class PopulasiAyamExport implements FromArray
 
     public function array(): array
     {
-        $tahun = ['KANDANG', 'JENIS'];
-        $bulan = ['', ''];
+        $tahun = ['KANDANG', 'JENIS', 'AWAL'];
+        $bulan = ['', '', ''];
         $lastYear = null;
         foreach ($this->periode as $p) {
             $tahun[] = $p->year !== $lastYear ? $p->year : '';
@@ -27,7 +27,7 @@ class PopulasiAyamExport implements FromArray
         $data = [$tahun, $bulan];
         foreach ($this->rows as $row) {
             foreach (self::JENIS as $jenis => $label) {
-                $line = [$jenis === 'sisa' ? $row['kandang']->nm_kandang : '', $label];
+                $line = [$jenis === 'sisa' ? $row['kandang']->nm_kandang : '', $label, $jenis === 'sisa' ? $row['awal'] : null];
                 foreach ($row['sel'] as $sel) {
                     $line[] = $sel ? ($jenis === 'sisa' ? $sel['nilai'] : $sel[$jenis]) : null;
                 }
@@ -35,7 +35,7 @@ class PopulasiAyamExport implements FromArray
             }
         }
         foreach (self::JENIS as $jenis => $label) {
-            $data[] = array_merge(['TOTAL', $label], $this->total[$jenis]);
+            $data[] = array_merge(['TOTAL', $label, $jenis === 'sisa' ? array_sum(array_column($this->rows, 'awal')) : null], $this->total[$jenis]);
         }
 
         return $data;
