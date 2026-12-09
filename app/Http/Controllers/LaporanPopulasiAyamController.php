@@ -151,7 +151,7 @@ class LaporanPopulasiAyamController extends Controller
                 $ringkasan['awal'][0][$b] += $row['awal'];
             }
         }
-        foreach (['sisa', 'mati', 'jual', 'afkir'] as $jenis) {
+        foreach (['sisa', 'masuk', 'mati', 'jual', 'afkir'] as $jenis) {
             $ringkasan[$jenis] = array_fill(0, count($periode), array_fill(0, count(self::UMUR), 0));
         }
         foreach ($rows as $row) {
@@ -164,6 +164,10 @@ class LaporanPopulasiAyamController extends Controller
                 $b = $this->kelompokUmur($umur);
                 if ($b === null) {
                     continue;
+                }
+                // Ayam baru = stok awal kandang di bulan chick in-nya (sudah termasuk di sisa bulan itu).
+                if (Carbon::parse($k->chick_in)->format('Y-m') === $periode[$i]->format('Y-m')) {
+                    $ringkasan['masuk'][$i][$b] += (int) $k->stok_awal;
                 }
                 foreach (['sisa' => 'nilai', 'mati' => 'mati', 'jual' => 'jual', 'afkir' => 'afkir'] as $jenis => $key) {
                     $ringkasan[$jenis][$i][$b] += $sel[$key];
