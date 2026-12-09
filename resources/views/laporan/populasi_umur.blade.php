@@ -14,7 +14,7 @@
         @endif
 
         @if ($start)
-            @php $jenisList = ['sisa' => 'Sisa', 'pindah' => 'Pindah umur', 'mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir']; @endphp
+            @php $jenisList = ['sisa' => 'Sisa', 'mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir']; @endphp
             <div class="pop-wrap">
                 <table class="pop-table">
                     <thead>
@@ -40,8 +40,8 @@
                             @foreach ($jenisList as $jenis => $label)
                                 <tr class="{{ $jenis === 'sisa' ? 'pop-main' : 'pop-sub' }}">
                                     @if ($jenis === 'sisa')
-                                        <td class="pop-kandang" rowspan="5">{{ $p->year }}</td>
-                                        <td class="pop-jenis" rowspan="5">{{ strtoupper($p->translatedFormat('M')) }}</td>
+                                        <td class="pop-kandang" rowspan="4">{{ $p->year }}</td>
+                                        <td class="pop-jenis" rowspan="4">{{ strtoupper($p->translatedFormat('M')) }}</td>
                                     @endif
                                     <td class="pop-jenis2">{{ $label }}</td>
                                     @foreach ($ringkasan[$jenis][$i] as $v)

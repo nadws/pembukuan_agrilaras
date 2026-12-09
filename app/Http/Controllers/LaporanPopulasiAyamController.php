@@ -171,16 +171,6 @@ class LaporanPopulasiAyamController extends Controller
             }
         }
 
-        // pindah = ayam masuk/keluar kelompok karena bertambah umur (atau chick in di bulan itu); sisa = sisa sebelumnya − keluar + pindah.
-        $ringkasan['pindah'] = [];
-        foreach (array_keys($periode) as $i) {
-            foreach (array_keys(self::UMUR) as $b) {
-                $prev = $i === 0 ? $ringkasan['awal'][0][$b] : $ringkasan['sisa'][$i - 1][$b];
-                $keluar = $ringkasan['mati'][$i][$b] + $ringkasan['jual'][$i][$b] + $ringkasan['afkir'][$i][$b];
-                $ringkasan['pindah'][$i][$b] = $ringkasan['sisa'][$i][$b] - ($prev - $keluar);
-            }
-        }
-
         return $ringkasan;
     }
 
