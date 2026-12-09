@@ -29,6 +29,6 @@ class PopulasiUmurExport implements FromArray
             }
         }
 
-        return $data;
+        return array_map(fn ($baris) => array_map(fn ($c) => (is_int($c) || is_float($c)) && $c == 0 ? '0' : $c, $baris), $data);
     }
 }

@@ -29,7 +29,7 @@ class PopulasiAyamExport implements FromArray
         $data = [$tahun, $bulan];
         foreach ($this->rows as $row) {
             foreach (self::JENIS as $jenis => $label) {
-                $line = [$jenis === 'sisa' ? $row['kandang']->nm_kandang : '', $label, $jenis === 'sisa' ? $row['awal'] : null];
+                $line = [$row['kandang']->nm_kandang, $label, $jenis === 'sisa' ? $row['awal'] : null];
                 $vals = [];
                 foreach ($row['sel'] as $sel) {
                     $vals[] = $sel ? ($jenis === 'sisa' ? $sel['nilai'] : $sel[$jenis]) : null;
@@ -45,7 +45,13 @@ class PopulasiAyamExport implements FromArray
             );
         }
 
-        return $data;
+        return $this->angkaNol($data);
+    }
+
+    /** Excel membuang sel angka 0 (integer) jadi kosong; ditulis sebagai "0" supaya tetap angka. */
+    private function angkaNol(array $data): array
+    {
+        return array_map(fn ($baris) => array_map(fn ($c) => (is_int($c) || is_float($c)) && $c == 0 ? '0' : $c, $baris), $data);
     }
 
     /** Sisa = nilai bulan terakhir; mati/jual/afkir = jumlah selama periode. */

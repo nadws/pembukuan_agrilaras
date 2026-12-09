@@ -37,10 +37,8 @@
                             @foreach (['mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir', 'masuk' => 'Ayam baru masuk', 'sisa' => 'Sisa'] as $jenis => $label)
                                 <tr class="{{ $row['tutup'] ? 'pop-off' : '' }} {{ $jenis !== 'sisa' ? 'pop-sub' : 'pop-main' }}">
                                     <td class="pop-kandang">
-                                        @if ($jenis === 'sisa')
-                                            {{ $row['kandang']->nm_kandang }}
-                                            @if ($row['tutup'])<span class="pop-badge" title="Input populasi terakhir {{ $row['tutup']->format('d/m/Y') }}">Selesai {{ $row['tutup']->translatedFormat('M y') }}</span>@endif
-                                        @endif
+                                        {{ $row['kandang']->nm_kandang }}
+                                        @if ($jenis === 'sisa' && $row['tutup'])<span class="pop-badge" title="Input populasi terakhir {{ $row['tutup']->format('d/m/Y') }}">Selesai {{ $row['tutup']->translatedFormat('M y') }}</span>@endif
                                     </td>
                                     <td class="pop-jenis">{{ $label }}</td>
                                     <td>{{ $jenis !== 'sisa' ? '' : ($row['awal'] === null ? '–' : number_format($row['awal'], 0, ',', '.')) }}</td>
