@@ -159,13 +159,13 @@ class LaporanPopulasiAyamController extends Controller
             ->pluck('t', 'id_kandang');
         $bulanan = DB::table('populasi')->whereBetween('tgl', [$start->toDateString(), $endOfRange])
             ->groupBy('id_kandang', DB::raw("DATE_FORMAT(tgl,'%Y-%m')"))
-            ->selectRaw("id_kandang, DATE_FORMAT(tgl,'%Y-%m') as ym, SUM(" . self::KELUAR . ') as t')
+            ->selectRaw("id_kandang, DATE_FORMAT(tgl,'%Y-%m') as ym, SUM(" . self::KELUAR . ') as t, SUM(COALESCE(mati,0)) as mati, SUM(COALESCE(jual,0)) as jual, SUM(COALESCE(afkir,0)) as afkir')
             ->get()->groupBy('id_kandang')->map(fn ($g) => $g->keyBy('ym'));
         $inputTerakhir = DB::table('populasi')->groupBy('id_kandang')
             ->selectRaw('id_kandang, MAX(tgl) as t')->pluck('t', 'id_kandang');
 
         $rows = [];
-        $total = array_fill(0, count($periode), null);
+        $total = ['sisa' => array_fill(0, count($periode), null), 'mati' => array_fill(0, count($periode), null), 'jual' => array_fill(0, count($periode), null), 'afkir' => array_fill(0, count($periode), null)];
         foreach (DB::table('kandang')->orderBy('nm_kandang')->get() as $k) {
             $sisa = (int) $k->stok_awal - (int) ($sebelum[$k->id_kandang] ?? 0);
             $terakhir = $inputTerakhir[$k->id_kandang] ?? null;
@@ -184,8 +184,11 @@ class LaporanPopulasiAyamController extends Controller
                     continue;
                 }
 
-                $sel[] = ['nilai' => $sisa, 'ym' => $ym];
-                $total[$i] = ($total[$i] ?? 0) + $sisa;
+                $sel[] = ['nilai' => $sisa, 'ym' => $ym, 'mati' => (int) ($m->mati ?? 0), 'jual' => (int) ($m->jual ?? 0), 'afkir' => (int) ($m->afkir ?? 0)];
+                $total['sisa'][$i] = ($total['sisa'][$i] ?? 0) + $sisa;
+                foreach (['mati', 'jual', 'afkir'] as $jenis) {
+                    $total[$jenis][$i] = ($total[$jenis][$i] ?? 0) + $sel[count($sel) - 1][$jenis];
+                }
             }
             if (collect($sel)->filter()->isEmpty()) {
                 continue;
