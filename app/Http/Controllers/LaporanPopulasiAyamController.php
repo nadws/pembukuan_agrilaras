@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\PopulasiAyamExport;
+use App\Exports\PopulasiUmurExport;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -86,26 +87,7 @@ class LaporanPopulasiAyamController extends Controller
             }
 
             [$periode, $rows] = $this->matriks($start, $end);
-            // $ringkasan[jenis][bulan][kelompok umur] = jumlah ayam semua kandang
-            foreach (['sisa', 'mati', 'jual', 'afkir'] as $jenis) {
-                $ringkasan[$jenis] = array_fill(0, count($periode), array_fill(0, count(self::UMUR), 0));
-            }
-            foreach ($rows as $row) {
-                $k = $row['kandang'];
-                foreach ($row['sel'] as $i => $sel) {
-                    if (! $sel || ! $k->chick_in) {
-                        continue;
-                    }
-                    $umur = intdiv(Carbon::parse($k->chick_in)->diffInDays($periode[$i]->copy()->endOfMonth(), false), 7);
-                    $b = $this->kelompokUmur($umur);
-                    if ($b === null) {
-                        continue;
-                    }
-                    foreach (['sisa' => 'nilai', 'mati' => 'mati', 'jual' => 'jual', 'afkir' => 'afkir'] as $jenis => $key) {
-                        $ringkasan[$jenis][$i][$b] += $sel[$key];
-                    }
-                }
-            }
+            $ringkasan = $this->ringkasanUmur($periode, $rows);
         }
 
         return view('laporan.populasi_umur', [
@@ -118,6 +100,55 @@ class LaporanPopulasiAyamController extends Controller
             'umur' => self::UMUR,
             'ringkasan' => $ringkasan,
         ]);
+    }
+
+    public function umurExport(Request $request): BinaryFileResponse
+    {
+        $data = $request->validate([
+            'bulan_dari' => ['required', 'integer', 'between:1,12'],
+            'tahun_dari' => ['required', 'integer', 'between:2000,2100'],
+            'bulan_sampai' => ['required', 'integer', 'between:1,12'],
+            'tahun_sampai' => ['required', 'integer', 'between:2000,2100'],
+        ]);
+        $start = Carbon::create($data['tahun_dari'], $data['bulan_dari'], 1)->startOfMonth();
+        $end = Carbon::create($data['tahun_sampai'], $data['bulan_sampai'], 1)->startOfMonth();
+        if ($start->gt($end) || $start->diffInMonths($end) > 23) {
+            throw ValidationException::withMessages(['bulan_sampai' => 'Periode tidak valid (maksimal 24 bulan).']);
+        }
+
+        [$periode, $rows] = $this->matriks($start, $end);
+
+        return Excel::download(
+            new PopulasiUmurExport($periode, $this->ringkasanUmur($periode, $rows), self::UMUR),
+            "umur-ayam-{$start->format('Y-m')}-sampai-{$end->format('Y-m')}.xlsx"
+        );
+    }
+
+    /** $ringkasan[jenis][bulan][kelompok umur] = jumlah ayam semua kandang. */
+    private function ringkasanUmur(array $periode, array $rows): array
+    {
+        $ringkasan = [];
+        foreach (['sisa', 'mati', 'jual', 'afkir'] as $jenis) {
+            $ringkasan[$jenis] = array_fill(0, count($periode), array_fill(0, count(self::UMUR), 0));
+        }
+        foreach ($rows as $row) {
+            $k = $row['kandang'];
+            foreach ($row['sel'] as $i => $sel) {
+                if (! $sel || ! $k->chick_in) {
+                    continue;
+                }
+                $umur = intdiv(Carbon::parse($k->chick_in)->diffInDays($periode[$i]->copy()->endOfMonth(), false), 7);
+                $b = $this->kelompokUmur($umur);
+                if ($b === null) {
+                    continue;
+                }
+                foreach (['sisa' => 'nilai', 'mati' => 'mati', 'jual' => 'jual', 'afkir' => 'afkir'] as $jenis => $key) {
+                    $ringkasan[$jenis][$i][$b] += $sel[$key];
+                }
+            }
+        }
+
+        return $ringkasan;
     }
 
     private function kelompokUmur(int $umur): ?int

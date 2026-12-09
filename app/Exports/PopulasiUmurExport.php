@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Exports;
+
+use Maatwebsite\Excel\Concerns\FromArray;
+
+/** Tabel polos untuk laporan umur: tahun dan bulan diulang di tiap baris supaya bisa difilter. */
+class PopulasiUmurExport implements FromArray
+{
+    private const JENIS = ['sisa' => 'Sisa', 'mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir'];
+
+    public function __construct(private array $periode, private array $ringkasan, private array $umur)
+    {
+    }
+
+    public function array(): array
+    {
+        $data = [array_merge(['TAHUN', 'BULAN', 'JENIS'], array_map(fn ($u) => $u[0], $this->umur), ['TOTAL'])];
+        foreach ($this->periode as $i => $p) {
+            foreach (self::JENIS as $jenis => $label) {
+                $vals = $this->ringkasan[$jenis][$i];
+                $data[] = array_merge(
+                    [$p->year, strtoupper($p->translatedFormat('M')), $label],
+                    $vals,
+                    [array_sum($vals)]
+                );
+            }
+        }
+
+        return $data;
+    }
+}

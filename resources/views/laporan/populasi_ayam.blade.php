@@ -34,12 +34,12 @@
                         @forelse ($rows as $row)
                             @foreach (['sisa' => 'Sisa', 'mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir'] as $jenis => $label)
                                 <tr class="{{ $row['tutup'] ? 'pop-off' : '' }} {{ $jenis !== 'sisa' ? 'pop-sub' : 'pop-main' }}">
-                                    @if ($jenis === 'sisa')
-                                        <td class="pop-kandang" rowspan="4">
+                                    <td class="pop-kandang">
+                                        @if ($jenis === 'sisa')
                                             {{ $row['kandang']->nm_kandang }}
                                             @if ($row['tutup'])<span class="pop-badge" title="Input populasi terakhir {{ $row['tutup']->format('d/m/Y') }}">Selesai {{ $row['tutup']->translatedFormat('M y') }}</span>@endif
-                                        </td>
-                                    @endif
+                                        @endif
+                                    </td>
                                     <td class="pop-jenis">{{ $label }}</td>
                                     @foreach ($row['sel'] as $i => $sel)
                                         @php $yr = $i > 0 && $periode[$i]->month === 1 ? 'pop-yr' : ''; @endphp
