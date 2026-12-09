@@ -1,7 +1,6 @@
 <x-theme.app title="{{ $title }}" table="Y" sizeCard="12" cont="container-fluid">
     <x-slot name="cardHeader">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div><h5 class="mb-0">CV AGRI LARAS</h5><small>{{ $title }}@if ($start) · {{ $start->translatedFormat('F Y') }} – {{ $end->translatedFormat('F Y') }}@endif</small></div>
+        <div class="d-flex justify-content-end align-items-center flex-wrap gap-2">
             <div class="d-flex gap-2">
                 <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#parameterLaporan"><i class="fas fa-calendar-alt me-1"></i> Parameter Laporan</button>
                 @if ($start)<a href="{{ route('laporan.populasi-ayam.export', ['bulan_dari' => $start->month, 'tahun_dari' => $start->year, 'bulan_sampai' => $end->month, 'tahun_sampai' => $end->year]) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel me-1"></i> Export Excel</a>@endif
