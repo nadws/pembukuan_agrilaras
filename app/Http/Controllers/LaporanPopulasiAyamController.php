@@ -70,7 +70,7 @@ class LaporanPopulasiAyamController extends Controller
         $years = range(now()->year - 5, now()->year + 1);
         $start = $end = null;
         $periode = [];
-        $baris = [];
+        $ringkasan = [];
 
         if ($request->filled('bulan_dari')) {
             $data = $request->validate([
@@ -86,8 +86,10 @@ class LaporanPopulasiAyamController extends Controller
             }
 
             [$periode, $rows] = $this->matriks($start, $end);
-            $n = count($periode);
-            $perUmur = [];
+            // $ringkasan[jenis][bulan][kelompok umur] = jumlah ayam semua kandang
+            foreach (['sisa', 'mati', 'jual', 'afkir'] as $jenis) {
+                $ringkasan[$jenis] = array_fill(0, count($periode), array_fill(0, count(self::UMUR), 0));
+            }
             foreach ($rows as $row) {
                 $k = $row['kandang'];
                 foreach ($row['sel'] as $i => $sel) {
@@ -95,34 +97,13 @@ class LaporanPopulasiAyamController extends Controller
                         continue;
                     }
                     $umur = intdiv(Carbon::parse($k->chick_in)->diffInDays($periode[$i]->copy()->endOfMonth(), false), 7);
-                    if ($umur < 0) {
+                    $b = $this->kelompokUmur($umur);
+                    if ($b === null) {
                         continue;
                     }
-                    $perUmur[$umur] ??= ['sisa' => array_fill(0, $n, 0), 'mati' => array_fill(0, $n, 0), 'jual' => array_fill(0, $n, 0), 'afkir' => array_fill(0, $n, 0)];
                     foreach (['sisa' => 'nilai', 'mati' => 'mati', 'jual' => 'jual', 'afkir' => 'afkir'] as $jenis => $key) {
-                        $perUmur[$umur][$jenis][$i] += $sel[$key];
+                        $ringkasan[$jenis][$i][$b] += $sel[$key];
                     }
-                }
-            }
-            ksort($perUmur);
-
-            // Baris judul per kelompok umur berisi subtotal; baris umur di bawahnya per minggu.
-            foreach (self::UMUR as $b => [$label]) {
-                $minggu = array_filter(array_keys($perUmur), fn ($w) => $this->kelompokUmur($w) === $b);
-                if ($minggu === []) {
-                    continue;
-                }
-                $sub = ['sisa' => array_fill(0, $n, 0), 'mati' => array_fill(0, $n, 0), 'jual' => array_fill(0, $n, 0), 'afkir' => array_fill(0, $n, 0)];
-                foreach ($minggu as $w) {
-                    foreach (array_keys($sub) as $jenis) {
-                        foreach ($perUmur[$w][$jenis] as $i => $v) {
-                            $sub[$jenis][$i] += $v;
-                        }
-                    }
-                }
-                $baris[] = ['judul' => true, 'label' => $label, 'vals' => $sub];
-                foreach ($minggu as $w) {
-                    $baris[] = ['judul' => false, 'label' => $w, 'vals' => $perUmur[$w]];
                 }
             }
         }
@@ -134,7 +115,8 @@ class LaporanPopulasiAyamController extends Controller
             'start' => $start,
             'end' => $end,
             'periode' => $periode,
-            'baris' => $baris,
+            'umur' => self::UMUR,
+            'ringkasan' => $ringkasan,
         ]);
     }
 
