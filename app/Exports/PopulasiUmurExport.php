@@ -7,7 +7,7 @@ use Maatwebsite\Excel\Concerns\FromArray;
 /** Tabel polos untuk laporan umur: tahun dan bulan diulang di tiap baris supaya bisa difilter. */
 class PopulasiUmurExport implements FromArray
 {
-    private const JENIS = ['sisa' => 'Sisa', 'mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir'];
+    private const JENIS = ['sisa' => 'Sisa', 'pindah' => 'Pindah umur', 'mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir'];
 
     public function __construct(private array $periode, private array $ringkasan, private array $umur)
     {
