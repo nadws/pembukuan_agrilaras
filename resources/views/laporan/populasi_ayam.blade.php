@@ -4,6 +4,7 @@
             <div class="d-flex gap-2">
                 <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#parameterLaporan"><i class="fas fa-calendar-alt me-1"></i> Parameter Laporan</button>
                 @if ($start)<a href="{{ route('laporan.populasi-ayam.export', ['bulan_dari' => $start->month, 'tahun_dari' => $start->year, 'bulan_sampai' => $end->month, 'tahun_sampai' => $end->year]) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel me-1"></i> Export Excel</a>@endif
+                <a href="{{ route('laporan.populasi-ayam.umur', $start ? ['bulan_dari' => $start->month, 'tahun_dari' => $start->year, 'bulan_sampai' => $end->month, 'tahun_sampai' => $end->year] : []) }}" class="btn btn-outline-primary btn-sm">Umur Ayam</a>
                 <a href="{{ route('laporan') }}" class="btn btn-light btn-sm">Kembali</a>
             </div>
         </div>
@@ -19,7 +20,8 @@
                 $perTahun = collect($periode)->groupBy(fn ($p) => $p->year);
             @endphp
             <div class="pop-wrap">
-                <table class="pop-table">
+                <div class="mb-2"><button type="button" class="btn btn-outline-secondary btn-sm" onclick="const t=document.getElementById('popTable');t.classList.toggle('detail-on');this.textContent=t.classList.contains('detail-on')?'Sembunyikan rincian':'Tampilkan rincian (mati, jual, afkir)'">Tampilkan rincian (mati, jual, afkir)</button></div>
+                <table class="pop-table" id="popTable">
                     <thead>
                         <tr>
                             <th rowspan="2" class="pop-kandang">KANDANG</th>
@@ -31,7 +33,7 @@
                     <tbody>
                         @forelse ($rows as $row)
                             @foreach (['sisa' => 'Sisa', 'mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir'] as $jenis => $label)
-                                <tr class="{{ $row['tutup'] ? 'pop-off' : '' }} {{ $jenis !== 'sisa' ? 'pop-sub' : '' }}">
+                                <tr class="{{ $row['tutup'] ? 'pop-off' : '' }} {{ $jenis !== 'sisa' ? 'pop-sub' : 'pop-main' }}">
                                     @if ($jenis === 'sisa')
                                         <td class="pop-kandang" rowspan="4">
                                             {{ $row['kandang']->nm_kandang }}
@@ -56,9 +58,9 @@
                         @endforelse
                     </tbody>
                     <tfoot>
-                        @foreach (['sisa' => 'Sisa', 'mati' => 'Mati', 'jual' => 'Jual', 'afkir' => 'Afkir'] as $jenis => $label)
+                        @foreach (['sisa' => 'Sisa', 'keluar' => 'Keluar (mati+jual+afkir)'] as $jenis => $label)
                             <tr>
-                                <td class="pop-kandang" colspan="2">TOTAL {{ strtoupper($label) }}</td>
+                                <td class="pop-kandang" colspan="2">TOTAL {{ $jenis === 'sisa' ? 'SISA' : 'KELUAR' }}</td>
                                 @foreach ($total[$jenis] as $i => $t)
                                     <td class="{{ $i > 0 && $periode[$i]->month === 1 ? 'pop-yr' : '' }}">{{ $t === null ? '–' : number_format($t, 0, ',', '.') }}</td>
                                 @endforeach
@@ -102,7 +104,11 @@
             .pop-table thead .pop-kandang{background:#eef2f8;vertical-align:middle;z-index:2}
             .pop-table .pop-jenis{position:sticky;left:150px;background:#fff;z-index:1;text-align:left;color:#4b5563;min-width:70px}
             .pop-table thead .pop-jenis{background:#eef2f8;z-index:2}
-            .pop-table tr.pop-sub td{font-size:12px;color:#4b5563}
+            .pop-table tr.pop-sub{display:none}
+            .pop-table.detail-on tr.pop-sub{display:table-row}
+            .pop-table tr.pop-sub td{font-size:12px;color:#6b7280}
+            .pop-table tr.pop-main td{font-weight:700}
+            .pop-table tr.pop-main td:first-child{border-top:2px solid #9aa5b8}
             .pop-table tr.pop-sub td.pop-jenis{padding-left:18px}
             .pop-table tbody tr td:nth-child(n+3){border-top:1px solid #d5dbe5}
             .pop-table tfoot td{background:#eef2f8;font-weight:700;border-top:2px solid #1f3767}

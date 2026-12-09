@@ -58,6 +58,79 @@ class LaporanPopulasiAyamController extends Controller
         ]);
     }
 
+    /** Kelompok umur (minggu) sesuai template kepala akunting. Umur = minggu penuh sejak chick in, dihitung di akhir bulan. */
+    private const UMUR = [['0 - 17', 0, 17], ['18 - 25', 18, 25], ['26 - 35', 26, 35], ['36 - 60', 36, 60], ['61 - 80', 61, 80], ['81 - 100', 81, 100], ['101 +', 101, PHP_INT_MAX]];
+
+    public function umur(Request $request): View
+    {
+        $months = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
+            7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        $years = range(now()->year - 5, now()->year + 1);
+        $start = $end = null;
+        $periode = [];
+        $ringkasan = [];
+
+        if ($request->filled('bulan_dari')) {
+            $data = $request->validate([
+                'bulan_dari' => ['required', 'integer', 'between:1,12'],
+                'tahun_dari' => ['required', 'integer', 'between:2000,2100'],
+                'bulan_sampai' => ['required', 'integer', 'between:1,12'],
+                'tahun_sampai' => ['required', 'integer', 'between:2000,2100'],
+            ]);
+            $start = Carbon::create($data['tahun_dari'], $data['bulan_dari'], 1)->startOfMonth();
+            $end = Carbon::create($data['tahun_sampai'], $data['bulan_sampai'], 1)->startOfMonth();
+            if ($start->gt($end) || $start->diffInMonths($end) > 23) {
+                throw ValidationException::withMessages(['bulan_sampai' => 'Periode tidak valid (maksimal 24 bulan).']);
+            }
+
+            [$periode, $rows] = $this->matriks($start, $end);
+            // $ringkasan[jenis][bulan][kelompok umur] = jumlah ayam semua kandang
+            foreach (['sisa', 'mati', 'jual', 'afkir'] as $jenis) {
+                $ringkasan[$jenis] = array_fill(0, count($periode), array_fill(0, count(self::UMUR), 0));
+            }
+            foreach ($rows as $row) {
+                $k = $row['kandang'];
+                foreach ($row['sel'] as $i => $sel) {
+                    if (! $sel || ! $k->chick_in) {
+                        continue;
+                    }
+                    $umur = intdiv(Carbon::parse($k->chick_in)->diffInDays($periode[$i]->copy()->endOfMonth(), false), 7);
+                    $b = $this->kelompokUmur($umur);
+                    if ($b === null) {
+                        continue;
+                    }
+                    foreach (['sisa' => 'nilai', 'mati' => 'mati', 'jual' => 'jual', 'afkir' => 'afkir'] as $jenis => $key) {
+                        $ringkasan[$jenis][$i][$b] += $sel[$key];
+                    }
+                }
+            }
+        }
+
+        return view('laporan.populasi_umur', [
+            'title' => 'Laporan Umur Ayam per Kandang',
+            'months' => $months,
+            'years' => $years,
+            'start' => $start,
+            'end' => $end,
+            'periode' => $periode,
+            'umur' => self::UMUR,
+            'ringkasan' => $ringkasan,
+        ]);
+    }
+
+    private function kelompokUmur(int $umur): ?int
+    {
+        foreach (self::UMUR as $b => [, $lo, $hi]) {
+            if ($umur >= $lo && $umur <= $hi) {
+                return $b;
+            }
+        }
+
+        return null;
+    }
+
     public function export(Request $request): BinaryFileResponse
     {
         $data = $request->validate([
@@ -165,7 +238,7 @@ class LaporanPopulasiAyamController extends Controller
             ->selectRaw('id_kandang, MAX(tgl) as t')->pluck('t', 'id_kandang');
 
         $rows = [];
-        $total = ['sisa' => array_fill(0, count($periode), null), 'mati' => array_fill(0, count($periode), null), 'jual' => array_fill(0, count($periode), null), 'afkir' => array_fill(0, count($periode), null)];
+        $total = ['sisa' => array_fill(0, count($periode), null), 'keluar' => array_fill(0, count($periode), null), 'mati' => array_fill(0, count($periode), null), 'jual' => array_fill(0, count($periode), null), 'afkir' => array_fill(0, count($periode), null)];
         foreach (DB::table('kandang')->orderBy('nm_kandang')->get() as $k) {
             $sisa = (int) $k->stok_awal - (int) ($sebelum[$k->id_kandang] ?? 0);
             $terakhir = $inputTerakhir[$k->id_kandang] ?? null;
@@ -189,6 +262,8 @@ class LaporanPopulasiAyamController extends Controller
                 foreach (['mati', 'jual', 'afkir'] as $jenis) {
                     $total[$jenis][$i] = ($total[$jenis][$i] ?? 0) + $sel[count($sel) - 1][$jenis];
                 }
+                $keluar = $m ? (int) $m->mati + (int) $m->jual + (int) $m->afkir : 0;
+                $total['keluar'][$i] = ($total['keluar'][$i] ?? 0) + $keluar;
             }
             if (collect($sel)->filter()->isEmpty()) {
                 continue;

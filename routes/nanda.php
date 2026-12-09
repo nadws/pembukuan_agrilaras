@@ -754,6 +754,7 @@ Route::controller(DokumentasiLaporanLayerController::class)->group(function () {
 Route::controller(\App\Http\Controllers\LaporanPopulasiAyamController::class)->middleware('auth')->group(function () {
     Route::get('/laporan/populasi-ayam', 'index')->name('laporan.populasi-ayam');
     Route::get('/laporan/populasi-ayam/export', 'export')->name('laporan.populasi-ayam.export');
+    Route::get('/laporan/populasi-ayam/umur', 'umur')->name('laporan.populasi-ayam.umur');
     Route::get('/laporan/populasi-ayam/{kandang}', 'detail')->whereNumber('kandang')->name('laporan.populasi-ayam.detail');
 });
 Route::controller(LaporanStokPersediaanController::class)->group(function () {
