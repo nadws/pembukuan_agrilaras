@@ -29,6 +29,8 @@
                             @foreach($row['cells'] as $i => $cell)
                                 @if($kolom[$i][1])
                                     <td class="amount">{{ $angka($cell) }}</td>
+                                @elseif($i === 1 && !empty($row['nota']))
+                                    <td><button type="button" class="btn btn-link p-0 btn-nota" data-nota="{{ $row['nota'] }}" data-bs-toggle="modal" data-bs-target="#modalNota">{{ $cell }}</button></td>
                                 @elseif($i === 1 && !empty($row['link']))
                                     <td><a href="{{ route('laporan.akhir-bulan.telur-detail', $row['link'] + ['tgl1' => $start->toDateString(), 'tgl2' => $end->toDateString()]) }}">{{ $cell }}</a></td>
                                 @else
@@ -50,4 +52,26 @@
             </table>
         </div>
     </x-slot>
+    <div class="modal fade" id="modalNota" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Detail Penjualan Nota</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body" id="isiNota"></div>
+            </div>
+        </div>
+    </div>
+
+    @section('scripts')
+        <script>
+            $(document).on('click', '.btn-nota', function () {
+                $('#isiNota').html('Memuat...');
+                $.get(@json(route('detail_invoice_telur')), { no_nota: $(this).data('nota') })
+                    .done(function (html) { $('#isiNota').html(html); })
+                    .fail(function () { $('#isiNota').html('Gagal memuat detail nota.'); });
+            });
+        </script>
+    @endsection
 </x-theme.app>

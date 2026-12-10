@@ -913,7 +913,7 @@ class LaporanAkhirBulanController extends Controller
                         ->orderBy('i.tgl')->orderBy('i.no_nota')
                         ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
                         ->get(['i.tgl', 'i.no_nota', DB::raw('COALESCE(c.nm_customer, i.customer) as customer'), 'p.nm_telur', 'i.lokasi', 'i.kg_jual', 'i.total_rp'])
-                        ->map(fn ($r) => ['cells' => [$r->tgl, $r->no_nota, $r->customer, $r->nm_telur, strtoupper($r->lokasi), (float) $r->kg_jual, (float) $r->total_rp]]),
+                        ->map(fn ($r) => ['cells' => [$r->tgl, $r->no_nota, $r->customer, $r->nm_telur, strtoupper($r->lokasi), (float) $r->kg_jual, (float) $r->total_rp], 'nota' => $r->no_nota]),
                 ],
                 'penyesuaian' => [
                     'Penyesuaian Stok (Opname)',
