@@ -816,6 +816,8 @@ class LaporanAkhirBulanController extends Controller
 
         $hpp = (float) $this->telurJurnalQuery('hpp', $from, $to)->sum(DB::raw('j.debit - j.kredit'));
         $operasional = (float) $this->telurJurnalQuery('operasional', $from, $to)->sum(DB::raw('j.debit - j.kredit'));
+        $hppAkun = $this->akunTelur('hpp', $from, $to);
+        $operasionalAkun = $this->akunTelur('operasional', $from, $to);
         $penyusutan = (float) $this->telurJurnalQuery('penyusutan', $from, $to)->sum(DB::raw('j.debit - j.kredit'));
         $biayaTanpaSusut = $hpp + $operasional;
 
@@ -852,8 +854,10 @@ class LaporanAkhirBulanController extends Controller
             'rp_jual' => (float) $penjualan->sum('rp'),
             'harga_rata' => $kgBersih > 0 ? (float) $penjualan->sum('rp') / $kgBersih : 0,
             'hpp' => $hpp,
+            'hpp_akun' => $hppAkun,
             'hpp_kg' => $produksi > 0 ? $hpp / $produksi : 0,
             'operasional' => $operasional,
+            'operasional_akun' => $operasionalAkun,
             'biaya' => $biayaTanpaSusut,
             'penyusutan' => $penyusutan,
             'modal_kg' => $produksi > 0 ? $biayaTanpaSusut / $produksi : 0,
@@ -934,7 +938,7 @@ class LaporanAkhirBulanController extends Controller
                 'piutang' => ['Penjualan A/R (Piutang) Telur', $sumberJurnal . ', tipe Penjualan Telur, akun piutang', $kolomJurnal, $barisJurnal($this->telurJurnalQuery('piutang', $from, $to))],
                 'penerimaan' => ['Penerimaan A/R (Pelunasan Piutang Telur)', $sumberJurnal . ', tipe Pelunasan Piutang Telur, uang masuk ke akun kas/bank', $kolomJurnal, $barisJurnal($this->telurJurnalQuery('penerimaan', $from, $to))],
                 'hpp' => ['HPP Telur per Akun', $sumberJurnal . ', akun 5101 (Biaya Pokok Penjualan Telur)', $kolomAkun, $barisAkun($this->telurJurnalQuery('hpp', $from, $to))],
-                'operasional' => ['Biaya Operasional per Akun', $sumberJurnal . ', akun biaya (EXPS) & biaya lain (OEXP), tanpa penyusutan 600040', $kolomAkun, $barisAkun($this->telurJurnalQuery('operasional', $from, $to))],
+                'operasional' => ['Biaya Operasional per Akun', $sumberJurnal . ', akun biaya (EXPS), tanpa penyusutan 600040 dan 5101', $kolomAkun, $barisAkun($this->telurJurnalQuery('operasional', $from, $to))],
                 'penyusutan' => ['Penyusutan Aktiva per Akun', $sumberJurnal . ', akun 600040 (Biaya Penyusutan)', $kolomAkun, $barisAkun($this->telurJurnalQuery('penyusutan', $from, $to))],
                 'akun' => [
                     'Jurnal Akun ' . ($namaAkun ? $namaAkun->kode_perkiraan . ' - ' . $namaAkun->nama : '-'),
@@ -962,6 +966,15 @@ class LaporanAkhirBulanController extends Controller
     }
 
     // Satu sumber query jurnal untuk ringkasan & detail, supaya angka keduanya selalu sama.
+    // Daftar akun yang membentuk angka HPP / operasional telur (untuk tooltip).
+    private function akunTelur(string $jenis, string $from, string $to)
+    {
+        return $this->telurJurnalQuery($jenis, $from, $to)
+            ->groupBy('a.kode_perkiraan', 'a.nama')->orderBy('a.kode_perkiraan')
+            ->selectRaw('a.kode_perkiraan, a.nama, SUM(j.debit - j.kredit) as total')->get()
+            ->filter(fn ($r) => round((float) $r->total) != 0)->values();
+    }
+
     private function telurJurnalQuery(string $jenis, string $from, string $to)
     {
         $query = DB::table('jurnal_perkiraan as j')
