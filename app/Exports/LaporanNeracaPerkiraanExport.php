@@ -8,10 +8,11 @@ use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
+use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class LaporanNeracaPerkiraanExport implements FromArray, ShouldAutoSize, WithHeadings, WithStyles
+class LaporanNeracaPerkiraanExport implements FromArray, ShouldAutoSize, WithHeadings, WithStyles, WithTitle
 {
     private array $rows = [];
 
@@ -24,8 +25,14 @@ class LaporanNeracaPerkiraanExport implements FromArray, ShouldAutoSize, WithHea
     public function __construct(
         private readonly array $result,
         private readonly Carbon $reportDate,
+        private readonly ?string $judul = null,
     ) {
         $this->buildRows();
+    }
+
+    public function title(): string
+    {
+        return $this->judul ?? 'Neraca';
     }
 
     public function array(): array

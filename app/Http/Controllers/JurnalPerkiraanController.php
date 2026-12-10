@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\TemplateJurnalPerkiraanExport;
 use App\Exports\LaporanArusKasPerkiraanExport;
 use App\Exports\LaporanLabaRugiPerkiraanExport;
+use App\Exports\LaporanBulananExport;
 use App\Exports\LaporanNeracaPerkiraanExport;
 use App\Exports\DetailLabaRugiPerkiraanExport;
 use App\Http\Requests\PratinjauJurnalPerkiraanRequest;
@@ -16,6 +17,7 @@ use App\Services\LaporanArusKasPerkiraanService;
 use App\Services\LaporanLabaRugiPerkiraanService;
 use App\Services\LaporanNeracaPerkiraanService;
 use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -458,6 +460,27 @@ class JurnalPerkiraanController extends Controller
         $filename = 'neraca-'.$reportDate->format('Y-m-d').'.xlsx';
 
         return Excel::download(new LaporanNeracaPerkiraanExport($service->buat($reportDate), $reportDate), $filename);
+    }
+
+    /** Neraca per akhir bulan, satu sheet per bulan. Bulan berjalan dipotong di hari ini. */
+    public function exportNeracaBulanan(Request $request, LaporanNeracaPerkiraanService $service): BinaryFileResponse
+    {
+        $data = $request->validate([
+            'tahun_dari' => ['required', 'integer', 'between:2000,2100'],
+            'tahun_sampai' => ['required', 'integer', 'between:2000,2100', 'gte:tahun_dari'],
+        ]);
+
+        $batas = now()->startOfDay();
+        $sheets = [];
+        foreach (CarbonPeriod::create(Carbon::create($data['tahun_dari'], 1, 1), '1 month', Carbon::create($data['tahun_sampai'], 12, 1)) as $awalBulan) {
+            if ($awalBulan->gt($batas)) {
+                break;
+            }
+            $tanggal = $awalBulan->copy()->endOfMonth()->min($batas)->startOfDay();
+            $sheets[] = new LaporanNeracaPerkiraanExport($service->buat($tanggal), $tanggal, $awalBulan->translatedFormat('M Y'));
+        }
+
+        return Excel::download(new LaporanBulananExport($sheets), "neraca-bulanan-{$data['tahun_dari']}-{$data['tahun_sampai']}.xlsx");
     }
 
     public function detailAkun(Request $request, AkunPerkiraan $akun_perkiraan): View

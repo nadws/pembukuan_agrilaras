@@ -851,3 +851,7 @@ Route::controller(SetorKasController::class)
         Route::get('/{setorKas}', 'show')->name('show');
         Route::delete('/{setorKas}', 'destroy')->name('destroy');
     });
+
+        Route::get('/laporan/neraca/export-bulanan', 'exportNeracaBulanan')->name('neraca.export-bulanan');
+    Route::get('/laporan/akhir-bulan/excel/telur', 'exportTelurExcel')->name('laporan.akhir-bulan.telur-excel');
+    Route::get('/laporan/akhir-bulan/excel/hpp-bulanan', 'exportTelurBulanan')->name('laporan.akhir-bulan.hpp-bulanan');

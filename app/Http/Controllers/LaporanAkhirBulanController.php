@@ -2,14 +2,54 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\LaporanBulananExport;
+use App\Exports\LaporanTelurAkhirBulanExport;
 use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use Maatwebsite\Excel\Facades\Excel;
 
 class LaporanAkhirBulanController extends Controller
 {
     private const WITHDRAWAL_ACCOUNT_CODES = ['110103', '110105', '110107', '110108', '110109', '110110', '110111'];
+
+    public function exportTelurExcel(Request $request)
+    {
+        // Pakai data halaman yang sama supaya angka Excel identik dengan layar.
+        $data = $this->index($request)->getData();
+
+        return Excel::download(
+            new LaporanTelurAkhirBulanExport($data),
+            'ringkasan-telur-hpp-'.$data['currentCutoff']->format('Y-m-d').'.xlsx',
+        );
+    }
+
+    /** HPP telur per bulan, satu sheet per bulan. Memakai data halaman yang sama dengan layar. */
+    public function exportTelurBulanan(Request $request)
+    {
+        $data = $request->validate([
+            'tahun_dari' => ['required', 'integer', 'between:2000,2100'],
+            'tahun_sampai' => ['required', 'integer', 'between:2000,2100', 'gte:tahun_dari'],
+        ]);
+
+        $batas = now()->startOfDay();
+        $sheets = [];
+        foreach (CarbonPeriod::create(Carbon::create($data['tahun_dari'], 1, 1), '1 month', Carbon::create($data['tahun_sampai'], 12, 1)) as $awalBulan) {
+            if ($awalBulan->gt($batas)) {
+                break;
+            }
+            $tgl2 = $awalBulan->copy()->endOfMonth()->min($batas);
+            $halaman = $this->index(Request::create('', 'GET', [
+                'tgl1' => $awalBulan->toDateString(),
+                'tgl2' => $tgl2->toDateString(),
+            ]))->getData();
+            $sheets[] = new LaporanTelurAkhirBulanExport($halaman, $awalBulan->translatedFormat('M Y'));
+        }
+
+        return Excel::download(new LaporanBulananExport($sheets), "hpp-telur-bulanan-{$data['tahun_dari']}-{$data['tahun_sampai']}.xlsx");
+    }
 
     public function index(Request $request): View
     {
