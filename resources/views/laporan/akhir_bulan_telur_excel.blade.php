@@ -43,7 +43,11 @@
 <table>
     <tr><th>HARGA PERJENIS RATA-RATA JUAL</th><th>KG BERSIH</th><th>RUPIAH</th><th>RP/KG</th></tr>
     @foreach($telur['penjualan'] as $row)
+        @if($row->pcs > 0 && $row->n_kg == 0)
+        <tr><td>TELUR {{ $row->nm_telur }} (PER PCS)</td><td>{{ $r($row->pcs) }} pcs</td><td>{{ $r($row->rp_pcs) }}</td><td>{{ $r($row->rp_pcs / $row->pcs) }}/pcs</td></tr>
+        @else
         <tr><td>TELUR {{ $row->nm_telur }}</td><td>{{ $r($row->kg) }}</td><td>{{ $r($row->rp) }}</td><td>{{ $r($row->kg > 0 ? $row->rp / $row->kg : 0) }}</td></tr>
+        @endif
     @endforeach
     <tr><td>RATA-RATA SEMUA TELUR</td><td>{{ $r($telur['total_jual']) }}</td><td>{{ $r($telur['rp_jual']) }}</td><td>{{ $r($telur['harga_rata']) }}</td></tr>
 </table>

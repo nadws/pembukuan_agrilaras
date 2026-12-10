@@ -802,7 +802,7 @@ class LaporanAkhirBulanController extends Controller
         $penjualan = $this->invoiceTelurQuery($from, $to)
             ->groupBy('p.id_produk_telur', 'p.nm_telur')->orderBy('p.id_produk_telur')
             // Nota dengan kg_jual 0 (Ceplok per pcs) tidak punya kg untuk harga/kg, jadi rupiahnya juga tidak dihitung.
-            ->selectRaw('p.id_produk_telur, p.nm_telur, SUM(i.kg_jual) as kg, SUM(CASE WHEN i.kg_jual > 0 THEN i.total_rp ELSE 0 END) as rp')->get()
+            ->selectRaw("p.id_produk_telur, p.nm_telur, SUM(i.kg_jual) as kg, SUM(CASE WHEN i.kg_jual > 0 THEN i.total_rp ELSE 0 END) as rp, SUM(CASE WHEN i.tipe = 'pcs' THEN i.pcs ELSE 0 END) as pcs, SUM(CASE WHEN i.tipe = 'pcs' THEN i.total_rp ELSE 0 END) as rp_pcs, SUM(CASE WHEN i.tipe = 'kg' THEN 1 ELSE 0 END) as n_kg")->get()
             ->filter(fn ($row) => (float) $row->kg != 0)->values();
 
         $perAkunKasBank = fn ($query) => $query
