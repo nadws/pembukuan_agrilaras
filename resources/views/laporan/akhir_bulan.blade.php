@@ -394,8 +394,7 @@
         <div class="card border-0 shadow-sm mb-4 ringkasan-telur-card">
             <div class="card-body table-responsive">
              <div class="d-flex justify-content-end flex-wrap gap-2 mb-3">
-                <a href="{{ route('laporan.akhir-bulan.telur-excel', request()->query()) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel me-1"></i> Export Excel (Ringkasan Telur &amp; HPP)</a>
-                <a href="{{ route('laporan.akhir-bulan.hpp-bulanan', ['tahun_dari' => 2025, 'tahun_sampai' => now()->year]) }}" class="btn btn-outline-success btn-sm"><i class="fas fa-file-excel me-1"></i> HPP Telur per Bulan 2025 s.d. Hari Ini</a>
+                <a href="{{ route('laporan.akhir-bulan.hpp-bulanan', ['tahun_dari' => 2025, 'tahun_sampai' => now()->year]) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel me-1"></i> HPP Telur per Bulan 2025 s.d. Hari Ini</a>
              </div>
              <div class="row g-3 mb-4">
             <div class="col-12 col-lg-6">
