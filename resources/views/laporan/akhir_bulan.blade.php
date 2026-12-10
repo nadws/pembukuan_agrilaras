@@ -394,11 +394,8 @@
         </style>
         <div class="card border-0 shadow-sm mb-4 ringkasan-telur-card">
             <div class="card-body table-responsive">
-             <div class="d-flex justify-content-end flex-wrap gap-2 mb-3">
-                <a href="{{ route('laporan.akhir-bulan.telur-excel', request()->query()) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel me-1"></i> Export Excel (Ringkasan Telur &amp; HPP)</a>
-             </div>
              <div class="row g-3 mb-4">
-            <div class="col-12 col-lg-6 d-none">
+            <div class="col-12 col-lg-6">
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-body table-responsive">
                         <h5 class="mb-0">Ringkasan Telur</h5>
@@ -441,7 +438,8 @@
                     <div class="card-body table-responsive">
                         <h5 class="mb-0">Harga &amp; HPP Telur</h5>
                         <small class="text-muted d-block mb-3">Angka bergaris titik bisa diklik ke detail. Semua angka punya penjelasan saat disorot.</small>
-                        <table class="lap-telur">@php $piutangBerjalan = $telur['piutang_awal']; @endphp
+                        <div class="mb-3"><a href="{{ route('laporan.akhir-bulan.telur-excel', request()->query()) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel me-1"></i> Export Excel (Ringkasan Telur &amp; HPP)</a></div>
+<table class="lap-telur">@php $piutangBerjalan = $telur['piutang_awal']; @endphp
                     <tr class="head bold d-none"><td>REKONSILIASI PIUTANG (SESUAI CARD)</td><td class="num">MASUK</td><td class="num">KELUAR</td><td class="num">SALDO</td><td></td></tr>
                     <tr class="d-none d-none"><td>SALDO PIUTANG AWAL (CARD) s.d. {{ $previousCutoff->translatedFormat('d F Y') }}</td><td></td><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Saldo piutang card s.d. akhir bulan sebelumnya: Rp ' . $f($telur['piutang_awal']) }}">{{ $n($piutangBerjalan) }}</td><td></td></tr>
                     <tr class="d-none d-none"><td>+ PIUTANG TELUR BULAN INI</td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Piutang telur (kredit akun 110301): Rp ' . $f($telur['piutang']) }}"><a href="{{ $d('piutang') }}">{{ $n($telur['piutang']) }}</a></td><td></td><td class="num" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ 'Saldo = awal ' . $f($telur['piutang_awal']) . ' + piutang telur ' . $f($telur['piutang']) . ' = Rp ' . $f($telur['piutang_awal'] + $telur['piutang']) }}">{{ $n($piutangBerjalan += $telur['piutang']) }}</td><td></td></tr>
