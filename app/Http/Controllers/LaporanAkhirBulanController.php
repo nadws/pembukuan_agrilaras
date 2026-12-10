@@ -973,8 +973,9 @@ class LaporanAkhirBulanController extends Controller
             'piutang' => $query->where('j.tipe_transaksi', 'Penjualan Telur')->where('a.tipe_akun', 'AREC'),
             'pelunasan_piutang' => $query->where('j.tipe_transaksi', 'Pelunasan Piutang Telur')->where('a.tipe_akun', 'AREC'),
             'penerimaan' => $query->where('j.tipe_transaksi', 'Pelunasan Piutang Telur')->where('a.tipe_akun', 'BANK'),
-            'hpp' => $query->where('a.kode_perkiraan', 'like', '5101%'),
-            'operasional' => $query->whereIn('a.tipe_akun', ['EXPS', 'OEXP'])->where('a.kode_perkiraan', 'not like', '5101%')->where('a.kode_perkiraan', 'not like', '600040%'),
+            // HPP = COGS telur: 5101 (dengan stok) dan 5102 (tanpa stok). Operasional = EXPS saja; OEXP (diluar usaha, adm/pajak bank) bukan operasional.
+            'hpp' => $query->where(fn ($q) => $q->where('a.kode_perkiraan', 'like', '5101%')->orWhere('a.kode_perkiraan', 'like', '5102%')),
+            'operasional' => $query->where('a.tipe_akun', 'EXPS')->where('a.kode_perkiraan', 'not like', '5101%')->where('a.kode_perkiraan', 'not like', '600040%'),
             'penyusutan' => $query->where('a.kode_perkiraan', 'like', '600040%'),
             default => $query,
         };
