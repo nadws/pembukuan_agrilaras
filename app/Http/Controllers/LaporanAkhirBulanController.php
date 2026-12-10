@@ -248,6 +248,8 @@ class LaporanAkhirBulanController extends Controller
             'telur' => $this->ringkasanTelur($startDate, $currentCutoff, (float) $rows->sum('previous'), (float) $rows->sum('current')),
             'kecualiPenarikanText' => implode("\n", array_map(fn($pola) => trim(str_replace('%', '', $pola)), $this->effectiveExclusions('penarikan'))),
             'kecualiPenjualanText' => implode("\n", array_map(fn($pola) => trim(str_replace('%', '', $pola)), $this->effectiveExclusions('penjualan'))),
+            'kecualiBankCostText' => implode("\n", array_map(fn($pola) => trim(str_replace('%', '', $pola)), $this->effectiveExclusions('bank_cost'))),
+            'kecualiBankProjectText' => implode("\n", array_map(fn($pola) => trim(str_replace('%', '', $pola)), $this->effectiveExclusions('bank_project'))),
         ]);
     }
 
@@ -457,11 +459,19 @@ class LaporanAkhirBulanController extends Controller
         $data = $request->validate([
             'kecuali_penarikan' => ['nullable', 'string', 'max:2000'],
             'kecuali_penjualan' => ['nullable', 'string', 'max:2000'],
+            'kecuali_bank_cost' => ['nullable', 'string', 'max:2000'],
+            'kecuali_bank_project' => ['nullable', 'string', 'max:2000'],
         ]);
 
         // Pertahankan setting lain di file yang sama (mis. mode kode akun).
         $overrides = $this->readOverrideFile();
-        foreach (['penarikan' => $data['kecuali_penarikan'] ?? null, 'penjualan' => $data['kecuali_penjualan'] ?? null] as $section => $raw) {
+        // Hanya bagian yang dikirim yang ditulis ulang, supaya form lain tidak menghapus pengecualiannya.
+        $bagian = ['penarikan' => 'kecuali_penarikan', 'penjualan' => 'kecuali_penjualan', 'bank_cost' => 'kecuali_bank_cost', 'bank_project' => 'kecuali_bank_project'];
+        foreach ($bagian as $section => $field) {
+            if (! $request->has($field)) {
+                continue;
+            }
+            $raw = $data[$field] ?? null;
             $rows = [];
             foreach (preg_split('/\r\n|\r|\n/', (string) $raw) as $line) {
                 // Bersihkan % bila diketik: semua kata diperlakukan sebagai "mengandung kata".
@@ -749,16 +759,17 @@ class LaporanAkhirBulanController extends Controller
 
     private function queryBankCost(Carbon $startDate, Carbon $currentCutoff)
     {
-        return $this->querySaldoBank(['110102', '110113', '210101'], $startDate, $currentCutoff, true);
+        return $this->querySaldoBank(['110102', '110113', '210101'], $startDate, $currentCutoff, true, $this->effectiveExclusions('bank_cost'));
     }
 
     private function queryBankProject(Carbon $startDate, Carbon $currentCutoff)
     {
-        return $this->querySaldoBank(['110101', '110114'], $startDate, $currentCutoff);
+        return $this->querySaldoBank(['110101', '110114'], $startDate, $currentCutoff, false, $this->effectiveExclusions('bank_project'));
     }
 
     // Saldo = rumus buku besar: semua jurnal aktif SUM(debit - kredit) kumulatif s/d cutoff; debit/kredit = mutasi periode.
-    private function querySaldoBank(array $kode, Carbon $startDate, Carbon $currentCutoff, bool $tanpaUtangUsaha = false)
+    // $kecuali: jurnal yang keterangannya cocok pola tidak dihitung sama sekali (mutasi maupun saldo).
+    private function querySaldoBank(array $kode, Carbon $startDate, Carbon $currentCutoff, bool $tanpaUtangUsaha = false, array $kecuali = [])
     {
         $from = $startDate->toDateString();
 
@@ -770,6 +781,15 @@ class LaporanAkhirBulanController extends Controller
             ->whereIn('a.kode_perkiraan', $kode)
             ->when($tanpaUtangUsaha, fn ($q) => $q->where('a.nama', 'not like', '%Utang usaha%'))
             ->where('j.tanggal', '<=', $currentCutoff->toDateString())
+            ->when($kecuali !== [], function ($q) use ($kecuali) {
+                $q->where(function ($q) use ($kecuali) {
+                    $q->whereNull('j.deskripsi')->orWhere(function ($w) use ($kecuali) {
+                        foreach ($kecuali as $pattern) {
+                            $w->where('j.deskripsi', 'not like', $pattern);
+                        }
+                    });
+                });
+            })
             ->select('a.id_akun_perkiraan', 'a.kode_perkiraan', 'a.nama')
             ->selectRaw('COALESCE(SUM(CASE WHEN j.tanggal >= ? THEN j.debit ELSE 0 END),0) debit, COALESCE(SUM(CASE WHEN j.tanggal >= ? THEN j.kredit ELSE 0 END),0) kredit, COALESCE(SUM(j.debit - j.kredit),0) saldo', [$from, $from])
             ->groupBy('a.id_akun_perkiraan', 'a.kode_perkiraan', 'a.nama')

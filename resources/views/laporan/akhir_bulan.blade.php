@@ -346,7 +346,7 @@
                     <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <div><h5 class="mb-0">Laporan Bank Cost</h5><small class="text-muted">Akun 110102, 110113, 210101 · tanpa utang usaha · saldo s/d akhir periode = buku besar</small></div>
-                    <strong class="text-primary">{{ $fmt($bankCostTotal) }}</strong>
+                    <div class="d-flex align-items-center gap-2"><strong class="text-primary">{{ $fmt($bankCostTotal) }}</strong><button type="button" class="btn btn-outline-secondary gear-button" data-bs-toggle="modal" data-bs-target="#kecualiBankCost" title="Kecualikan keterangan tertentu dari Laporan Bank Cost"><i class="fas fa-cog"></i></button></div>
                 </div>
                 <div class="withdrawal-report bank-cost-report table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Nama Akun</th><th class="amount">Debit</th><th class="amount">Kredit</th><th class="amount">Saldo</th></tr></thead><tbody>
                 @forelse($bankCostRows as $row)<tr><td><a href="{{ $bb($row) }}" class="detail-link"><strong>{{ $row->nama }}</strong></a><small class="d-block text-muted">{{ $row->kode_perkiraan }}</small></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Lihat detail buku besar">{{ $fmt($row->debit) }}</a></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Lihat detail buku besar">{{ $fmt($row->kredit) }}</a></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Saldo awal + debit - kredit, lihat detail buku besar">{{ $fmt($row->total) }}</a></td></tr>@empty<tr><td colspan="4" class="text-center text-muted">Tidak ada transaksi bank cost.</td></tr>@endforelse
@@ -357,7 +357,7 @@
             </div>
             <div class="col-lg-6">
                 <div class="card border-0 shadow-sm h-100 bank-project-report"><div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center mb-2"><div><h5 class="mb-0">Laporan Bank Proyek</h5><small class="text-muted">Akun 110101 dan 110114 · saldo s/d akhir periode = buku besar</small></div><strong class="text-primary">{{ $fmt($bankProjectTotal) }}</strong></div>
+                    <div class="d-flex justify-content-between align-items-center mb-2"><div><h5 class="mb-0">Laporan Bank Proyek</h5><small class="text-muted">Akun 110101 dan 110114 · saldo s/d akhir periode = buku besar</small></div><div class="d-flex align-items-center gap-2"><strong class="text-primary">{{ $fmt($bankProjectTotal) }}</strong><button type="button" class="btn btn-outline-secondary gear-button" data-bs-toggle="modal" data-bs-target="#kecualiBankProject" title="Kecualikan keterangan tertentu dari Laporan Bank Proyek"><i class="fas fa-cog"></i></button></div></div>
                     <div class="withdrawal-report bank-project-report table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Nama Akun</th><th class="amount">Debit</th><th class="amount">Kredit</th><th class="amount">Saldo</th></tr></thead><tbody>
                     @forelse($bankProjectRows as $row)<tr><td><a href="{{ $bb($row) }}" class="detail-link"><strong>{{ $row->nama }}</strong></a><small class="d-block text-muted">{{ $row->kode_perkiraan }}</small></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Lihat detail buku besar">{{ $fmt($row->debit) }}</a></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Lihat detail buku besar">{{ $fmt($row->kredit) }}</a></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Saldo awal + debit - kredit, lihat detail buku besar">{{ $fmt($row->total) }}</a></td></tr>@empty<tr><td colspan="4" class="text-center text-muted">Tidak ada transaksi bank proyek.</td></tr>@endforelse
                     @if($bankProjectRows->isNotEmpty())<tr class="total-row"><td>Saldo</td><td class="amount">{{ $fmt($bankProjectDebit) }}</td><td class="amount">{{ $fmt($bankProjectCredit) }}</td><td class="amount">{{ $fmt($bankProjectTotal) }}</td></tr>@endif
@@ -474,6 +474,32 @@
 
         an</code> pada batch jurnal berstatus aktif.
         </p>
+
+        {{-- Modal Kecualikan: keterangan jurnal yang cocok tidak dihitung di Laporan Bank Cost / Bank Proyek --}}
+        @foreach([['kecualiBankCost', 'kecuali_bank_cost', 'Laporan Bank Cost', $kecualiBankCostText], ['kecualiBankProject', 'kecuali_bank_project', 'Laporan Bank Proyek', $kecualiBankProjectText]] as [$modalId, $field, $judul, $teks])
+        <div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <form method="post" action="{{ route('laporan.akhir-bulan.kecuali-save') }}">
+                        @csrf
+                        <div class="modal-header">
+                            <h5 class="modal-title">Kecualikan dari {{ $judul }}</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                        </div>
+                        <div class="modal-body">
+                            <label class="form-label">Kata di keterangan jurnal (satu per baris)</label>
+                            <textarea name="{{ $field }}" class="form-control" rows="4">{{ $teks }}</textarea>
+                            <small class="text-muted">Jurnal yang keterangannya mengandung kata ini tidak dihitung di tabel dan total. Kosongkan untuk menghitung semua lagi.</small>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+                            <button type="submit" class="btn btn-primary">Simpan</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        @endforeach
 
         {{-- Modal Setting: Filter Penarikan Uang --}}
         <div class="modal fade" id="filterTipeTransaksi" tabindex="-1" aria-hidden="true">
