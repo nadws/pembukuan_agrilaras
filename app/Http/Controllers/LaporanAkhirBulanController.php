@@ -768,10 +768,12 @@ class LaporanAkhirBulanController extends Controller
     }
 
     // Saldo = rumus buku besar: semua jurnal aktif SUM(debit - kredit) kumulatif s/d cutoff; debit/kredit = mutasi periode.
-    // $kecuali: jurnal yang keterangannya cocok pola tidak dihitung sama sekali (mutasi maupun saldo).
+    // $kecuali: jurnal yang keterangannya cocok pola tidak dihitung di mutasi debit/kredit saja; saldo tetap dari semua jurnal (= buku besar).
     private function querySaldoBank(array $kode, Carbon $startDate, Carbon $currentCutoff, bool $tanpaUtangUsaha = false, array $kecuali = [])
     {
         $from = $startDate->toDateString();
+        $tanpaKecuali = $kecuali === [] ? '1=1' : '(j.deskripsi IS NULL OR ('.implode(' AND ', array_fill(0, count($kecuali), 'j.deskripsi NOT LIKE ?')).'))';
+        $bindKecuali = $kecuali;
 
         return DB::table('akun_perkiraan as a')
             ->join('jurnal_perkiraan as j', 'j.id_akun_perkiraan', '=', 'a.id_akun_perkiraan')
@@ -781,17 +783,8 @@ class LaporanAkhirBulanController extends Controller
             ->whereIn('a.kode_perkiraan', $kode)
             ->when($tanpaUtangUsaha, fn ($q) => $q->where('a.nama', 'not like', '%Utang usaha%'))
             ->where('j.tanggal', '<=', $currentCutoff->toDateString())
-            ->when($kecuali !== [], function ($q) use ($kecuali) {
-                $q->where(function ($q) use ($kecuali) {
-                    $q->whereNull('j.deskripsi')->orWhere(function ($w) use ($kecuali) {
-                        foreach ($kecuali as $pattern) {
-                            $w->where('j.deskripsi', 'not like', $pattern);
-                        }
-                    });
-                });
-            })
             ->select('a.id_akun_perkiraan', 'a.kode_perkiraan', 'a.nama')
-            ->selectRaw('COALESCE(SUM(CASE WHEN j.tanggal >= ? THEN j.debit ELSE 0 END),0) debit, COALESCE(SUM(CASE WHEN j.tanggal >= ? THEN j.kredit ELSE 0 END),0) kredit, COALESCE(SUM(j.debit - j.kredit),0) saldo', [$from, $from])
+            ->selectRaw("COALESCE(SUM(CASE WHEN j.tanggal >= ? AND {$tanpaKecuali} THEN j.debit ELSE 0 END),0) debit, COALESCE(SUM(CASE WHEN j.tanggal >= ? AND {$tanpaKecuali} THEN j.kredit ELSE 0 END),0) kredit, COALESCE(SUM(j.debit - j.kredit),0) saldo", [$from, ...$bindKecuali, $from, ...$bindKecuali])
             ->groupBy('a.id_akun_perkiraan', 'a.kode_perkiraan', 'a.nama')
             ->orderBy('a.kode_perkiraan')->get()
             ->map(function ($row) { $row->debit = (float) $row->debit; $row->kredit = (float) $row->kredit; $row->total = (float) $row->saldo; return $row; })
