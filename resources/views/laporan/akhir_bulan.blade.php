@@ -387,7 +387,9 @@
             .lap-telur a { color: inherit; text-decoration: underline dotted; }
             .lap-telur a:hover { color: #198754; }
         </style>
-        <div class="card border-0 shadow-sm mb-4 ringkasan-telur-card">
+        <div class="row g-3 mb-4">
+        <div class="col-12 col-lg-6">
+        <div class="card border-0 shadow-sm h-100 ringkasan-telur-card">
             <div class="card-body table-responsive">
                 <h5 class="mb-0">Ringkasan Telur</h5>
                 <small class="text-muted d-block mb-2">Klik angka bergaris titik untuk melihat detail dan sumber datanya.</small>
@@ -400,8 +402,13 @@
                     <tr><td class="garis">PENJUALAN TELUR</td><td class="garis"></td><td class="num garis"><a href="{{ $d('jual') }}">{{ $n($telur['total_jual']) }}</a></td><td class="num garis">{{ $n($saldoJalan - $telur['total_jual']) }}</td></tr>
                     <tr><td></td><td class="num">{{ $n($saldoJalan) }}</td><td class="num">{{ $n($telur['total_jual']) }}</td><td></td></tr>
                 </table>
-
-                <h5 class="mt-4 mb-0">Harga &amp; HPP Telur</h5>
+            </div>
+        </div>
+        </div>
+        <div class="col-12 col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body table-responsive">
+                <h5 class="mb-0">Harga &amp; HPP Telur</h5>
                 <small class="text-muted d-block mb-2">Angka bergaris titik bisa diklik ke detail. Arahkan kursor ke angka HPP dan biaya operasional untuk daftar akunnya.</small>
 
                 <table class="lap-telur">
@@ -427,6 +434,8 @@
                     <small class="text-warning d-block mt-2">Penyusutan aktiva periode ini belum diposting, jadi modal sesudah penyusutan masih sama.</small>
                 @endif
             </div>
+        </div>
+        </div>
         </div>
 
         an</code> pada batch jurnal berstatus aktif.
