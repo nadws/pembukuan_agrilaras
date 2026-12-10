@@ -29,6 +29,8 @@
                             @foreach($row['cells'] as $i => $cell)
                                 @if($kolom[$i][1])
                                     <td class="amount">{{ $angka($cell) }}</td>
+                                @elseif($i === 1 && !empty($row['nota']) && ($row['lokasi'] ?? '') === 'mtd')
+                                    <td><a href="{{ route('terima_invoice_mtd', ['no_nota' => $row['nota']]) }}">{{ $cell }}</a></td>
                                 @elseif($i === 1 && !empty($row['nota']))
                                     <td><button type="button" class="btn btn-link p-0 btn-nota" data-nota="{{ $row['nota'] }}" data-bs-toggle="modal" data-bs-target="#modalNota">{{ $cell }}</button></td>
                                 @elseif($i === 1 && !empty($row['link']))
