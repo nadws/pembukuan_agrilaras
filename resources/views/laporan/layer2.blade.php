@@ -1544,8 +1544,8 @@
                                     </tr>
                                     <tr>
                                         <td align="left" data-bs-toggle="tooltip" data-bs-placement="top"
-                                            title="Revenue dikurangi semua biaya di atas">Profit - B</td>
-                                        <td align="left">:<span class="txt-laba"></span></td>
+                                            title="Revenue dikurangi semua biaya di atas, termasuk Beli ayam awal">Profit - B</td>
+                                        <td align="left">:<span class="txt-laba" data-beli-ayam="{{ $k->rupiah }}"></span></td>
                                     </tr>
                                     <tr>
                                         <td align="left" data-bs-toggle="tooltip" data-bs-placement="top"
@@ -1971,8 +1971,14 @@
                         $row.find('.txt-b_oper')
                             .text(response.biaya_oper ?? 0);
 
-                        $row.find('.txt-laba')
-                            .text(response.laba ?? 0);
+                        /*
+                         * Profit - B tampilan = laba dari server dikurangi
+                         * Beli ayam awal (kolom rupiah tabel kandang).
+                         */
+                        var $laba = $row.find('.txt-laba');
+                        var labaServer = parseFloat(String(response.laba ?? 0).replace(/,/g, '')) || 0;
+                        var beliAyam = parseFloat($laba.data('beli-ayam')) || 0;
+                        $laba.text(Math.round(labaServer - beliAyam).toLocaleString('en-US'));
 
                         $row.find('.txt-rata')
                             .text(response.rata ?? 0);
