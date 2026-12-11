@@ -199,8 +199,8 @@ class LabaRugiKandangService
             ->where('a.aktif', true)
             ->whereBetween('j.tanggal', [$tgl1, $tgl2])
             ->whereIn('a.tipe_akun', ['REVE', 'COGS', 'EXPS', 'OINC', 'OEXP'])
-            ->groupBy('a.kode_perkiraan', 'a.tipe_akun')
-            ->select('a.kode_perkiraan', 'a.tipe_akun')
+            ->groupBy('a.kode_perkiraan', 'a.tipe_akun', 'a.nama')
+            ->select('a.kode_perkiraan', 'a.tipe_akun', 'a.nama')
             ->selectRaw('SUM(j.debit) AS debit, SUM(j.kredit) AS kredit')
             ->get();
 
@@ -342,11 +342,40 @@ class LabaRugiKandangService
             ->orderBy('tgl')
             ->get()
             ->groupBy('id_kandang');
-        $biayaLainJurnal = $nilaiJurnal
+        $akunBiaya = $nilaiJurnal
             ->whereIn('tipe_akun', ['COGS', 'EXPS', 'OEXP'])
-            ->map(fn ($r) => ['tgl' => '', 'ket' => 'Akun '.$r->kode_perkiraan.' (debit − kredit)', 'nilai' => $rp((float) $r->debit - (float) $r->kredit)])
+            ->map(fn ($r) => ['tgl' => '', 'ket' => $r->kode_perkiraan.' '.$r->nama, 'dasar' => '', 'nilai' => $rp((float) $r->debit - (float) $r->kredit)])
             ->values()
             ->all();
+
+        // Dasar bagi semua kandang, dan total jurnal yang dibagi per pos.
+        $sumBobot = [
+            'jual_telur' => array_sum($bobotTelur), 'jual_ayam' => array_sum($bobotAyam), 'pakan' => array_sum($bobotPakan),
+            'vitamin' => array_sum($bobotVitamin), 'rak' => array_sum($bobotRak), 'operasional' => array_sum($bobotUmum),
+        ];
+        $totalRp = [
+            'jual_telur' => $totalPerKategori['jual_telur'], 'jual_ayam' => $totalPerKategori['jual_ayam'],
+            'pakan' => $totalPerKategori['pakan'], 'vitamin' => $totalPerKategori['vitamin'],
+            'rak' => $totalPerKategori['rak'], 'operasional' => $totalPerKategori['operasional'],
+        ];
+        // Rp per baris = dasar baris ÷ total dasar semua kandang × total jurnal pos.
+        $itemBagi = function (string $row, array $items) use ($sumBobot, $totalRp, $rp): array {
+            return array_map(function ($it) use ($row, $sumBobot, $totalRp, $rp) {
+                $angka = $sumBobot[$row] != 0 ? $totalRp[$row] * $it['raw'] / $sumBobot[$row] : 0.0;
+
+                return ['tgl' => $it['tgl'], 'ket' => $it['ket'], 'dasar' => $it['txt'], 'nilai' => $rp($angka), 'angka' => $angka];
+            }, $items);
+        };
+        // Tutup rincian dengan selisih pembulatan agar jumlahnya sama dengan hasil kandang.
+        $tutup = function (array $items, float $hasil) use ($rp): array {
+            $selisih = $hasil - array_sum(array_column($items, 'angka'));
+            if (abs($selisih) >= 0.5) {
+                $items[] = ['tgl' => '', 'ket' => 'Selisih pembulatan', 'dasar' => '', 'nilai' => $rp($selisih)];
+            }
+            $items[] = ['tgl' => '', 'ket' => 'Jumlah = hasil kandang ini', 'dasar' => '', 'nilai' => $rp($hasil)];
+
+            return $items;
+        };
 
         $sumber = [];
         foreach ($idsKandang as $id) {
@@ -354,19 +383,33 @@ class LabaRugiKandangService
             $telur = $rowsTelur[$id] ?? collect();
             $pop = $rowsPopulasi[$id] ?? collect();
             $stok = $rowsStok[$id] ?? collect();
-            $kat = fn (array $list) => $stok->filter(fn ($r) => in_array(strtolower((string) $r->kategori), $list, true))
-                ->map(fn ($r) => ['tgl' => $tglFmt($r->tgl), 'ket' => $r->nm_produk, 'nilai' => $rp($r->total_rp)])
+            $katItems = fn (array $list) => $stok->filter(fn ($r) => in_array(strtolower((string) $r->kategori), $list, true))
+                ->map(fn ($r) => ['tgl' => $tglFmt($r->tgl), 'ket' => $r->nm_produk, 'raw' => (float) $r->total_rp, 'txt' => 'pemakaian '.$rp($r->total_rp)])
                 ->values()->all();
+            $telurKg = $telur->map(fn ($r) => ['tgl' => $tglFmt($r->tgl), 'ket' => 'Stok telur', 'raw' => (float) $r->kg - (float) $r->pcs / 180, 'txt' => 'kg '.$rp($r->kg).' − pcs '.$rp($r->pcs).' ÷ 180'])->values()->all();
+            $telurPcs = $telur->map(fn ($r) => ['tgl' => $tglFmt($r->tgl), 'ket' => 'Stok telur', 'raw' => (float) $r->pcs, 'txt' => 'pcs '.$rp($r->pcs)])->values()->all();
 
             $rincian = [
-                'jual_telur' => $telur->map(fn ($r) => ['tgl' => $tglFmt($r->tgl), 'ket' => 'pcs '.$rp($r->pcs).', kg '.$rp($r->kg), 'nilai' => $rp((float) $r->kg - (float) $r->pcs / 180)])->values()->all(),
-                'jual_ayam' => $pop->map(fn ($r) => ['tgl' => $tglFmt($r->tgl), 'ket' => 'jual '.$rp($r->jual).', afkir '.$rp($r->afkir), 'nilai' => $rp((float) $r->jual + (float) $r->afkir)])->values()->all(),
-                'pakan' => $kat(['pakan']),
-                'vitamin' => $kat(['obat_pakan', 'obat_air', 'obat_ayam']),
+                'jual_telur' => $tutup($itemBagi('jual_telur', $telurKg), (float) ($nilaiKandang['jual_telur'][$id] ?? 0)),
+                'jual_ayam' => $tutup($itemBagi('jual_ayam', $pop->map(fn ($r) => ['tgl' => $tglFmt($r->tgl), 'ket' => 'Populasi', 'raw' => (float) $r->jual + (float) $r->afkir, 'txt' => 'jual '.$rp($r->jual).' + afkir '.$rp($r->afkir)])->values()->all()), (float) ($nilaiKandang['jual_ayam'][$id] ?? 0)),
+                'pakan' => $tutup($itemBagi('pakan', $katItems(['pakan'])), (float) ($nilaiKandang['pakan'][$id] ?? 0)),
+                'vitamin' => $tutup($itemBagi('vitamin', $katItems(['obat_pakan', 'obat_air', 'obat_ayam'])), (float) ($nilaiKandang['vitamin'][$id] ?? 0)),
                 'vaksin' => $stok->filter(fn ($r) => strtolower((string) $r->kategori) === 'vaksin')
-                    ->map(fn ($r) => ['tgl' => $tglFmt($r->tgl), 'ket' => $r->nm_produk, 'nilai' => $rp((float) $r->total_rp + (float) $r->biaya_dll)])->values()->all(),
-                'rak' => $telur->map(fn ($r) => ['tgl' => $tglFmt($r->tgl), 'ket' => 'pcs '.$rp($r->pcs), 'nilai' => $rp($r->pcs)])->values()->all(),
-                'operasional' => array_merge([['tgl' => '', 'ket' => 'Stok awal ayam kandang ini', 'nilai' => $rp($bobotUmum[$id])]], $biayaLainJurnal),
+                    ->map(fn ($r) => ['tgl' => $tglFmt($r->tgl), 'ket' => $r->nm_produk, 'dasar' => 'langsung dari stok', 'nilai' => $rp((float) $r->total_rp + (float) $r->biaya_dll)])->values()->all(),
+                'rak' => $tutup($itemBagi('rak', $telurPcs), (float) ($nilaiKandang['rak'][$id] ?? 0)),
+                'operasional' => array_merge(
+                    [['tgl' => '', 'ket' => 'Komposisi semua kandang:', 'dasar' => '', 'nilai' => '']],
+                    $akunBiaya,
+                    [
+                        ['tgl' => '', 'ket' => '− Pakan (lihat baris Pakan)', 'dasar' => '', 'nilai' => '− '.$rp($totalPerKategori['pakan'])],
+                        ['tgl' => '', 'ket' => '− Vitamin (lihat baris Vitamin)', 'dasar' => '', 'nilai' => '− '.$rp($totalPerKategori['vitamin'])],
+                        ['tgl' => '', 'ket' => '− Vaksin (dari stok, lihat baris Vaksin)', 'dasar' => '', 'nilai' => '− '.$rp($totalPerKategori['vaksin'])],
+                        ['tgl' => '', 'ket' => '− Rak telur (lihat baris Rak telur)', 'dasar' => '', 'nilai' => '− '.$rp($totalPerKategori['rak'])],
+                        ['tgl' => '', 'ket' => '− Pendapatan lain (OINC)', 'dasar' => '', 'nilai' => '− '.$rp($totalPerKategori['pendapatan_lain'])],
+                        ['tgl' => '', 'ket' => 'Biaya operasional semua kandang', 'dasar' => '', 'nilai' => $rp($totalPerKategori['operasional'])],
+                        ['tgl' => '', 'ket' => 'Bagian kandang ini', 'dasar' => 'stok awal '.$rp($bobotUmum[$id]).' ÷ total stok awal '.$rp($sumBobot['operasional']), 'nilai' => $rp($nilaiKandang['operasional'][$id] ?? 0)],
+                    ]
+                ),
             ];
 
             $info = [
@@ -378,7 +421,7 @@ class LabaRugiKandangService
                 'rak' => ['dari' => 'Jurnal 5101-01 (rak telur): Rp '.$rp($nilaiKode['5101-01'] ?? 0), 'bobot' => 'pcs telur dari stok telur', 'total' => $rp($bobotRak[$id] ?? 0)],
                 'operasional' => ['dari' => 'Jurnal biaya lain (COGS+EXPS+OEXP) Rp '.$rp($totalBiayaJurnal).' − pakan − vitamin − vaksin − rak − pendapatan lain (OINC) Rp '.$rp($totalPerKategori['pendapatan_lain']).' = Rp '.$rp($totalPerKategori['operasional']), 'bobot' => 'stok awal ayam kandang', 'total' => $rp($bobotUmum[$id] ?? 0)],
             ];
-            $cara = 'Total dari jurnal × porsi kandang ini ÷ total porsi semua kandang yang tampil';
+            $cara = 'Rp tiap baris = dasar baris ÷ total dasar semua kandang × total jurnal';
             foreach ($info as $row => $i) {
                 $sumber[$row][$id] = [
                     'judul' => ucwords(str_replace('_', ' ', $row)).' — '.$namaK,
