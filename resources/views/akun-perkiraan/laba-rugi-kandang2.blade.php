@@ -799,7 +799,7 @@
                                         $total_jual_telur += $jualTelurKandang;
                                     @endphp
                                     <td class="td_layer text-end">
-                                        {{ number_format($jualTelurKandang, 0) }}
+                                        <span class="sumber-cell" data-row="jual_telur" data-kandang="{{ $k->id_kandang }}">{{ number_format($jualTelurKandang, 0) }}</span>
                                     </td>
                                 @endforeach
                                 <td class="text-end td_layer">{{ number_format($total_jual_telur, 0) }}</td>
@@ -816,7 +816,7 @@
                                         $total_jual_ayam += $jualAyamKandang;
                                     @endphp
                                     <td class="td_layer text-end">
-                                        {{ number_format($jualAyamKandang, 0) }}
+                                        <span class="sumber-cell" data-row="jual_ayam" data-kandang="{{ $k->id_kandang }}">{{ number_format($jualAyamKandang, 0) }}</span>
                                     </td>
                                 @endforeach
                                 <td class="text-end td_layer">{{ number_format($total_jual_ayam, 0) }}</td>
@@ -865,7 +865,7 @@
                                             : $biaya_pakan[$k->nm_kandang]->ttl_rp;
                                     @endphp
                                     <td class="td_layer text-end">
-                                        {{ empty($biaya_pakan[$k->nm_kandang]->ttl_rp) ? 0 : number_format($biaya_pakan[$k->nm_kandang]->ttl_rp, 0) }}
+                                        <span class="sumber-cell" data-row="pakan" data-kandang="{{ $k->id_kandang }}">{{ empty($biaya_pakan[$k->nm_kandang]->ttl_rp) ? 0 : number_format($biaya_pakan[$k->nm_kandang]->ttl_rp, 0) }}</span>
                                     </td>
                                 @endforeach
                                 <td class="text-end td_layer">{{ number_format($total_pakan, 0) }}</td>
@@ -883,7 +883,7 @@
                                             : $biaya_vitamin[$k->nm_kandang]->ttl_rp;
                                     @endphp
                                     <td class="td_layer text-end">
-                                        {{ empty($biaya_vitamin[$k->nm_kandang]->ttl_rp) ? 0 : number_format($biaya_vitamin[$k->nm_kandang]->ttl_rp, 0) }}
+                                        <span class="sumber-cell" data-row="vitamin" data-kandang="{{ $k->id_kandang }}">{{ empty($biaya_vitamin[$k->nm_kandang]->ttl_rp) ? 0 : number_format($biaya_vitamin[$k->nm_kandang]->ttl_rp, 0) }}</span>
                                     </td>
                                 @endforeach
                                 <td class="text-end td_layer">{{ number_format($total_vitamin, 0) }}</td>
@@ -906,7 +906,7 @@
                                             : ($totalTelur[$k->id_kandang]->kuml_pcs / 180) * 9;
                                     @endphp
                                     <td class="td_layer text-end">
-                                        {{ empty($vaksin[$k->id_kandang]->ttl_rp) ? 0 : number_format($vaksin[$k->id_kandang]->ttl_rp, 0) }}
+                                        <span class="sumber-cell" data-row="vaksin" data-kandang="{{ $k->id_kandang }}">{{ empty($vaksin[$k->id_kandang]->ttl_rp) ? 0 : number_format($vaksin[$k->id_kandang]->ttl_rp, 0) }}</span>
                                     </td>
                                 @endforeach
                                 <td class="text-end td_layer">{{ number_format($total_vaksin, 0) }}</td>
@@ -923,7 +923,7 @@
                                         $ttl_rak += $rakKandang;
                                     @endphp
                                     <td class="td_layer text-end">
-                                        {{ number_format($rakKandang, 0) }}
+                                        <span class="sumber-cell" data-row="rak" data-kandang="{{ $k->id_kandang }}">{{ number_format($rakKandang, 0) }}</span>
                                     </td>
                                 @endforeach
                                 <td class="text-end td_layer">
@@ -947,7 +947,7 @@
                                         $ttl_biaya_operasional += $biaya_operasional;
                                     @endphp
                                     <td class="td_layer text-end">
-                                        {{ number_format($biaya_operasional, 0) }}
+                                        <span class="sumber-cell" data-row="operasional" data-kandang="{{ $k->id_kandang }}">{{ number_format($biaya_operasional, 0) }}</span>
                                     </td>
                                 @endforeach
                                 <td class="text-end td_layer">
@@ -1040,5 +1040,75 @@
 </body>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<div class="modal fade" id="sumberModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="sumberJudul"></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body" id="sumberBody"></div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .sumber-cell { cursor: pointer; border-bottom: 1px dotted #888; }
+    .sumber-cell:hover { background: rgba(13, 110, 253, .08); }
+</style>
+<script>
+    (function () {
+        const SUMBER = @json($sumber);
+        const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const modal = new bootstrap.Modal(document.getElementById('sumberModal'));
+
+        const KANDANG = @json($kandang->pluck('id_kandang')->values());
+        const ROW_KEY = {
+            'Ayam Awal': 'stok_awal', 'Populasi Sekarang': 'populasi_sekarang', 'Total Telur': 'total_telur',
+            'Mati': 'mati', 'Culling': 'culling', 'Jual Telur': 'jual_telur', 'Jual Ayam': 'jual_ayam',
+            'Penjualan Umum': 'jual_umum', 'Total Pendapatan': 'total_pendapatan', 'Pakan': 'pakan',
+            'Vitamin': 'vitamin', 'Vaksin': 'vaksin', 'Rak Telur': 'rak', 'Biaya operasional': 'operasional',
+            'Total Biaya': 'total_biaya', 'Pendapatan - Biaya': 'laba',
+        };
+        // Semua sel baris tabel (kandang + Total) bisa diklik.
+        document.querySelectorAll('tbody tr').forEach((tr) => {
+            const key = ROW_KEY[(tr.cells[0]?.textContent || '').replace(/\s+/g, ' ').trim()];
+            if (!key) return;
+            const cells = Array.from(tr.cells);
+            cells.forEach((cell, i) => {
+                if (i === 0 || cell.colSpan > 1) return;
+                const id = i === cells.length - 1 ? 'all' : KANDANG[i - 1];
+                if (id === undefined) return;
+                cell.classList.add('sumber-cell');
+                cell.dataset.row = key;
+                cell.dataset.kandang = id;
+            });
+        });
+
+        document.addEventListener('click', (e) => {
+            const el = e.target.closest('.sumber-cell');
+            if (!el) return;
+            {
+                const s = (SUMBER[el.dataset.row] || {})[el.dataset.kandang];
+                if (!s) return;
+                document.getElementById('sumberJudul').textContent = s.judul;
+                const rows = (s.rincian || []).map((r) =>
+                    `<tr><td>${esc(r.tgl)}</td><td>${esc(r.ket)}</td><td class="text-end">${esc(r.nilai)}</td></tr>`
+                ).join('') || '<tr><td colspan="3" class="text-muted">Tidak ada rincian</td></tr>';
+                document.getElementById('sumberBody').innerHTML = `
+                    <p class="mb-1"><b>Sumber:</b> ${esc(s.dari)}</p>
+                    <p class="mb-1"><b>Cara bagi:</b> ${esc(s.cara)}</p>
+                    ${s.bobot ? `<p class="mb-1"><b>Dasar bagi kandang ini:</b> ${esc(s.bobot)}</p>` : ''}
+                    <p class="mb-3"><b>Hasil kandang ini:</b> Rp ${esc(s.hasil)}</p>
+                    <div class="table-responsive"><table class="table table-sm">
+                        <thead><tr><th>Tgl</th><th>Data</th><th class="text-end">Nilai</th></tr></thead>
+                        <tbody>${rows}</tbody>
+                    </table></div>`;
+                modal.show();
+            }
+        });
+    })();
+</script>
 
 </html>
