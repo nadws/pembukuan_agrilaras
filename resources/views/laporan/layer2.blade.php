@@ -1509,6 +1509,12 @@
                                     </tr>
                                     <tr>
                                         <td align="left" data-bs-toggle="tooltip" data-bs-placement="top"
+                                            title="Harga beli ayam awal kandang ini (kolom rupiah di tabel kandang)">
+                                            Beli ayam awal</td>
+                                        <td align="left">:{{ number_format($k->rupiah, 0) }}</td>
+                                    </tr>
+                                    <tr>
+                                        <td align="left" data-bs-toggle="tooltip" data-bs-placement="top"
                                             title="Biaya pakan LRK2 (jurnal 5101-04 dibagi bobot pemakaian pakan), kumulatif">
                                             B Pakan</td>
                                         <td align="left">:<span class="txt-b_pakan"></span></td>
