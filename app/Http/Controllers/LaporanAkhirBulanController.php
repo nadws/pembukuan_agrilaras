@@ -210,6 +210,8 @@ class LaporanAkhirBulanController extends Controller
             'currentTotal' => (float) $rows->sum('current'),
             'piutangBulanNota' => $this->piutangPerBulanNota($currentCutoff),
             'piutangBulanNotaCutoff' => $currentCutoff,
+            'piutangBulanNotaAwal' => $this->piutangPerBulanNota($previousCutoff),
+            'piutangBulanNotaAwalCutoff' => $previousCutoff,
 
             // Penarikan Uang
             'withdrawalRows' => $withdrawalRows,
@@ -1088,9 +1090,13 @@ class LaporanAkhirBulanController extends Controller
             }
         }
 
+        $kodeBulan = ['lama'];
+        foreach (CarbonPeriod::create($cutoff->copy()->startOfMonth()->subMonthsNoOverflow(2), '1 month', $cutoff->copy()->startOfMonth()) as $bulan) {
+            $kodeBulan[] = $bulan->format('Y-m');
+        }
+
         $bucket = [];
-        $urutan = array_merge(['lama'], array_map(fn ($b) => $b->format('Y-m'), iterator_to_array(CarbonPeriod::create($cutoff->copy()->startOfMonth()->subMonthsNoOverflow(2), '1 month', $cutoff->copy()->startOfMonth()))));
-        foreach ($urutan as $kode) {
+        foreach ($kodeBulan as $kode) {
             $grup = $notas->where('bucket', $kode);
             $bucket[] = [
                 'label' => $kode === 'lama' ? 'Lebih dari 3 bulan' : Carbon::createFromFormat('Y-m-d', $kode . '-01')->translatedFormat('F Y'),
