@@ -147,6 +147,7 @@
                     <small>Saldo Piutang Akhir</small>
                     <strong>{{ $fmt($currentTotal) }}</strong>
                     <span>Posisi s.d. {{ $currentCutoff->translatedFormat('d F Y') }}</span>
+                    <a href="#sisaAkhir" class="small d-block mt-2" data-bs-toggle="collapse">Klik untuk sisa per bulan nota <i class="fas fa-chevron-down small"></i></a>
                 </div>
             </div>
             <div class="col-md-4">
@@ -179,7 +180,8 @@
         @php
             $totalSisaNota = collect($piutangBulanNota)->sum('sisa');
         @endphp
-        <div class="card border-0 shadow-sm mb-4">
+        <div class="collapse mb-4" id="sisaAkhir">
+        <div class="card border-0 shadow-sm">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
                     <div>
@@ -194,6 +196,7 @@
                 @include('laporan.partials.piutang_bulan_nota', ['buckets' => $piutangBulanNota, 'cutoff' => $piutangBulanNotaCutoff, 'prefix' => 'akhir'])
                 <small class="text-muted d-block mt-2">Selisih ke Saldo Piutang Akhir (buku besar): {{ $fmt($currentTotal - $totalSisaNota) }}. Belum diselidiki; kemungkinan jurnal piutang yang tidak punya nota penjualan.</small>
             </div>
+        </div>
         </div>
 
         {{-- Dual Tables: Laporan Penarikan Uang & Laporan Uang Penjualan --}}
