@@ -11,11 +11,12 @@
     <x-slot name="cardBody">
         <style>
             .month-filter { padding: 16px; border: 1px solid #dce4f2; border-radius: 12px; background: #f7f9fd; }
-            .month-filter.away { display: none; }
-            .month-filter.away.open { display: block; position: fixed; right: 20px; bottom: 64px; z-index: 1040; width: 340px; background: #fff; box-shadow: 0 10px 28px rgba(35,60,115,.18); }
+            /* Slot menahan tinggi filter, jadi saat filter disembunyikan/melayang halaman tidak lompat (penyebab kedip). */
+            .month-filter.away { visibility: hidden; }
+            .month-filter.away.open { visibility: visible; position: fixed; right: 20px; bottom: 64px; z-index: 1040; width: 340px; background: #fff; box-shadow: 0 10px 28px rgba(35,60,115,.18); }
             .month-filter.away.open .row > div { flex: 0 0 100%; max-width: 100%; }
-            .filter-toggle { display: none; position: fixed; right: 20px; bottom: 20px; z-index: 1041; padding: 6px 12px; font-size: 12px; border-radius: 20px; box-shadow: 0 4px 10px rgba(35,60,115,.2); }
-            .filter-toggle.show { display: inline-block; }
+            .filter-toggle { position: fixed; right: 20px; bottom: 20px; z-index: 1041; padding: 6px 12px; font-size: 12px; border-radius: 20px; box-shadow: 0 4px 10px rgba(35,60,115,.2); opacity: 0; visibility: hidden; transform: translateY(10px); transition: opacity .2s ease, transform .2s ease, visibility .2s; }
+            .filter-toggle.show { opacity: 1; visibility: visible; transform: none; }
             .summary-card { height: 100%; padding: 20px 24px; border: 1px solid #e1e7f2; border-radius: 15px; background: #fff; box-shadow: 0 7px 20px rgba(35,60,115,.07); }
             .summary-card small { display: block; color: #7583a0; font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
             .summary-card strong { display: block; margin: 8px 0; color: #18366f; font-size: 25px; }
@@ -57,7 +58,8 @@
         </style>
 
         {{-- Top Month Filter --}}
-        <form method="get" class="month-filter mb-4">
+        <div id="monthFilterSlot" class="mb-4">
+        <form method="get" class="month-filter">
             <div class="row g-2 align-items-end">
                 @foreach($selectedTransactionTypes as $type)
                     <input type="hidden" name="tipe[]" value="{{ $type }}">
@@ -92,6 +94,7 @@
                 </div>
             </div>
         </form>
+        </div>
         <button type="button" class="btn btn-primary filter-toggle" id="filterToggle"><i class="fas fa-calendar-alt me-1"></i> Filter tanggal</button>
         <script>
             (function () {
@@ -99,19 +102,24 @@
                 var toggle = document.getElementById('filterToggle');
                 // Posisi filter asli di halaman (dihitung saat load, sebelum di-scroll).
                 var batasBawah = panel.getBoundingClientRect().bottom + (window.pageYOffset || 0);
+                document.getElementById('monthFilterSlot').style.minHeight = panel.offsetHeight + 'px';
+                var labelBuka = toggle.innerHTML;
+                var lewatSebelum = null;
                 toggle.addEventListener('click', function () {
                     panel.classList.toggle('open');
-                    toggle.textContent = panel.classList.contains('open') ? 'Tutup filter' : 'Filter tanggal';
+                    toggle.innerHTML = panel.classList.contains('open') ? '<i class="fas fa-times me-1"></i> Tutup filter' : labelBuka;
                 });
                 // Saat filter asli sudah lewat dari layar: sembunyikan, lalu tombol memunculkannya sebagai panel melayang.
                 function cekScroll() {
                     var y = window.pageYOffset || document.documentElement.scrollTop || 0;
                     var lewat = y > batasBawah;
+                    if (lewat === lewatSebelum) return;
+                    lewatSebelum = lewat;
                     panel.classList.toggle('away', lewat);
                     toggle.classList.toggle('show', lewat);
                     if (!lewat) {
                         panel.classList.remove('open');
-                        toggle.textContent = 'Filter tanggal';
+                        toggle.innerHTML = labelBuka;
                     }
                 }
                 window.addEventListener('scroll', cekScroll, { passive: true });
@@ -146,6 +154,91 @@
                     <strong class="{{ $difference > 0 ? 'change-up' : ($difference < 0 ? 'change-down' : '') }}">{{ $fmt($difference) }}</strong>
                     <span>{{ $difference > 0 ? 'Piutang bertambah' : ($difference < 0 ? 'Piutang berkurang' : 'Tidak ada perubahan') }}</span>
                 </div>
+            </div>
+        </div>
+
+        {{-- Sisa piutang per bulan nota, posisi akhir filter --}}
+        @php
+            $totalSisaNota = collect($piutangBulanNota)->sum('sisa');
+        @endphp
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
+                    <div>
+                        <h5 class="mb-0">Sisa Piutang per Bulan Nota</h5>
+                        <small class="text-muted">Nota dikelompokkan menurut bulan nota. Sisa = nilai nota dikurangi pelunasan s.d. {{ $piutangBulanNotaCutoff->translatedFormat('d F Y') }}. Klik jumlah nota untuk lihat riwayat bayar tiap nota.</small>
+                    </div>
+                    <div class="text-end">
+                        <small class="text-muted d-block">Total sisa</small>
+                        <strong class="text-primary fs-5">{{ $fmt($totalSisaNota) }}</strong>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Bulan Nota</th>
+                                <th class="text-end">Jumlah Nota</th>
+                                <th class="text-end">Nilai Nota</th>
+                                <th class="text-end">Dibayar s.d. {{ $piutangBulanNotaCutoff->format('d/m/Y') }}</th>
+                                <th class="text-end">Sisa</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($piutangBulanNota as $i => $b)
+                                <tr>
+                                    <td>{{ $b['label'] }}</td>
+                                    <td class="text-end">
+                                        @if($b['notas']->count())
+                                            <a href="#" class="text-decoration-none" data-bs-toggle="collapse" data-bs-target="#bulanNota{{ $i }}">{{ $b['jumlah'] }} <i class="fas fa-chevron-down small"></i></a>
+                                        @else
+                                            {{ $b['jumlah'] }}
+                                        @endif
+                                    </td>
+                                    <td class="text-end">{{ $fmt($b['nilai']) }}</td>
+                                    <td class="text-end">{{ $fmt($b['dibayar']) }}</td>
+                                    <td class="text-end fw-bold">{{ $fmt($b['sisa']) }}</td>
+                                </tr>
+                                @if($b['notas']->count())
+                                    <tr class="collapse" id="bulanNota{{ $i }}">
+                                        <td colspan="5" class="bg-light">
+                                            <div class="table-responsive" style="max-height: 420px;">
+                                                <table class="table table-sm mb-0">
+                                                    <thead><tr><th>Tgl Nota</th><th>Jenis</th><th>No Nota</th><th>Pelanggan</th><th class="text-end">Nilai</th><th>Riwayat Pembayaran</th><th class="text-end">Sisa s.d. {{ $piutangBulanNotaCutoff->format('d/m/Y') }}</th></tr></thead>
+                                                    <tbody>
+                                                        @foreach($b['notas'] as $nota)
+                                                            <tr>
+                                                                <td>{{ \Carbon\Carbon::parse($nota->tgl)->format('d/m/Y') }}</td>
+                                                                <td class="text-capitalize">{{ $nota->jenis }}</td>
+                                                                <td><a href="{{ route('transaksi.piutang.index', ['jenis' => $nota->jenis, 'cari' => $nota->jenis === 'umum' ? substr($nota->no_nota, 3) : $nota->no_nota, 'tanggal_awal' => $piutangBulanNotaCutoff->copy()->subYears(1)->toDateString(), 'tanggal_akhir' => $piutangBulanNotaCutoff->toDateString()]) }}" target="_blank">{{ $nota->no_nota }}</a></td>
+                                                                <td>{{ $nota->nm_customer }}</td>
+                                                                <td class="text-end">{{ $fmt($nota->nilai) }}</td>
+                                                                <td class="small">
+                                                                    @forelse($nota->pembayaran as $p)
+                                                                        <div class="{{ $p['sesudah'] ? 'text-muted' : '' }}">{{ \Carbon\Carbon::parse($p['tgl'])->format('d/m/Y') }} · {{ $fmt($p['nilai']) }}{{ $p['sesudah'] ? ' (sesudah filter)' : '' }}</div>
+                                                                    @empty
+                                                                        @if($nota->sisa <= 0.005 && $nota->dibayar > 0)
+                                                                            <span class="text-muted">lunas, tanpa catatan pembayaran</span>
+                                                                        @else
+                                                                            <span class="text-muted">belum dibayar</span>
+                                                                        @endif
+                                                                    @endforelse
+                                                                </td>
+                                                                <td class="text-end fw-semibold">{{ $fmt($nota->sisa) }}</td>
+                                                            </tr>
+                                                        @endforeach
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @endif
+                            @endforeach
+                        </tbody>
+                        </tbody>
+                    </table>
+                </div>
+                <small class="text-muted d-block mt-2">Selisih ke Saldo Piutang Akhir (buku besar): {{ $fmt($currentTotal - $totalSisaNota) }}. Belum diselidiki; kemungkinan jurnal piutang yang tidak punya nota penjualan.</small>
             </div>
         </div>
 

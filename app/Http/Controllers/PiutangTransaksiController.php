@@ -28,64 +28,7 @@ class PiutangTransaksiController extends Controller
         $tsAkhir = strtotime((string) $akhir);
         $dateRange = ($tsAwal && $tsAkhir) ? [date('Y-m-d', min($tsAwal, $tsAkhir)), date('Y-m-d', max($tsAwal, $tsAkhir))] : null;
 
-        // Status nota adalah kondisi hari ini. Nota yang lunas SETELAH tanggal akhir
-        // masih piutang per tanggal akhir, jadi tetap diikutkan (sama dengan buku besar 110301).
-        $masihPiutang = fn (string $notaSql) => fn ($q) => $q->where('i.status', 'unpaid')
-            ->when($tsAkhir, fn ($q) => $q->orWhereExists(fn ($p) => $p->selectRaw('1')
-                ->from('pelunasan_piutang_penjualan as p')
-                ->where('p.jenis', $jenis)
-                ->whereRaw("p.no_nota = {$notaSql}")
-                ->where('p.tanggal_bayar', '>', date('Y-m-d', $tsAkhir))));
-
-        if ($jenis === 'ayam') {
-            $piutangQuery = DB::table('invoice_ayam as i')
-                ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
-                ->where('i.lokasi', 'alpa')->where($masihPiutang('i.no_nota'))
-                ->when($dateRange, fn ($q) => $q->whereBetween('i.tgl', $dateRange))
-                ->when($cari !== '', fn ($q) => $q->where(fn ($s) => $s->where('i.no_nota', 'like', "%{$cari}%")->orWhere('c.nm_customer', 'like', "%{$cari}%")))
-                ->select('i.no_nota', 'i.tgl', 'i.id_customer', 'i.qty', 'i.h_satuan', 'c.nm_customer', DB::raw('i.qty * i.h_satuan as total_rp'))
-                ->orderByDesc('i.tgl')->orderByDesc('i.urutan');
-        } elseif ($jenis === 'umum') {
-            $piutangQuery = DB::table('penjualan_agl as i')
-                ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
-                ->where('i.lokasi', 'alpa')->where($masihPiutang("CONCAT('PU-', i.urutan)"))
-                ->when($dateRange, fn ($q) => $q->whereBetween('i.tgl', $dateRange))
-                ->when($cari !== '', fn ($q) => $q->where(fn ($s) => $s->where('i.urutan', 'like', "%{$cari}%")->orWhere('c.nm_customer', 'like', "%{$cari}%")))
-                ->select(DB::raw("CONCAT('PU-', i.urutan) as no_nota"), 'i.tgl', 'i.id_customer', 'c.nm_customer', DB::raw('SUM(i.total_rp) as total_rp'), DB::raw('SUM(i.qty) as qty'))
-                ->groupBy('i.urutan', 'i.tgl', 'i.id_customer', 'c.nm_customer')
-                ->orderByDesc('i.tgl')->orderByDesc('i.urutan');
-        } else {
-            $piutangQuery = DB::table('invoice_telur as i')
-                ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
-                ->whereIn('i.lokasi', ['alpa', 'mtd'])->where($masihPiutang('i.no_nota'))
-                ->when($dateRange, fn ($q) => $q->whereBetween('i.tgl', $dateRange))
-                ->when($cari !== '', fn ($q) => $q->where(fn ($s) => $s->where('i.no_nota', 'like', "%{$cari}%")->orWhere('c.nm_customer', 'like', "%{$cari}%")))
-                // Satu baris per nota: nota campuran pcs+kg tidak boleh terpecah, karena pelunasan dihitung per nota.
-                ->select('i.no_nota', 'i.tgl', 'i.id_customer', DB::raw('GROUP_CONCAT(DISTINCT i.tipe) as tipe'), 'c.nm_customer', DB::raw('SUM(i.total_rp) as total_rp'))
-                ->groupBy('i.no_nota', 'i.tgl', 'i.id_customer', 'c.nm_customer')
-                ->orderByDesc('i.tgl')->orderByDesc('i.no_nota');
-        }
-
-        // Hitung sisa dari SEMUA nota yang cocok filter, baru dipaginasi untuk tampilan.
-        $allInvoices = $piutangQuery->get();
-
-        $paidByNotaAll = collect();
-        if ($allInvoices->isNotEmpty() && $tsAkhir) {
-            $paidByNotaAll = DB::table('pelunasan_piutang_penjualan')
-                ->where('jenis', $jenis)
-                ->where('tanggal_bayar', '<=', date('Y-m-d', $tsAkhir))
-                ->whereIn('no_nota', $allInvoices->pluck('no_nota')->all())
-                ->groupBy('no_nota')
-                ->pluck(DB::raw('SUM(COALESCE(nilai_piutang_dilunasi, jumlah_bayar))'), 'no_nota');
-        }
-        $allSisa = $allInvoices->map(function ($item) use ($paidByNotaAll) {
-            $item->nilai_piutang = (float) $item->total_rp;
-            $item->jumlah_dibayar = min($item->nilai_piutang, (float) ($paidByNotaAll[$item->no_nota] ?? 0));
-            $item->sisa_piutang = max(0, $item->nilai_piutang - $item->jumlah_dibayar);
-            // Keep total_rp as the outstanding value for older view consumers.
-            $item->total_rp = $item->sisa_piutang;
-            return $item;
-        })->filter(fn ($item) => $item->total_rp > 0.005)->values();
+        $allSisa = self::notaBelumLunas($jenis, $dateRange, $tsAkhir ?: null, $cari);
 
         $totalNilaiPiutang = (float) $allSisa->sum('nilai_piutang');
         $totalDibayar = (float) $allSisa->sum('jumlah_dibayar');
@@ -154,6 +97,68 @@ class PiutangTransaksiController extends Controller
         $btnPelunasan = \SettingHal::btnHal(181, auth()->id());
 
         return view('transaksi.piutang.index', compact('jenis', 'awal', 'akhir', 'cari', 'piutang', 'piutangPaginator', 'totalNilaiPiutang', 'totalDibayar', 'totalPiutang', 'jumlahFaktur', 'tabFilters', 'riwayat', 'totalRiwayat', 'btnImport', 'btnRiwayat', 'btnPelunasan'));
+    }
+
+    /** Nota yang masih bersisa per tanggal akhir (bayar sesudah tanggal akhir dianggap belum). Dipakai juga laporan akhir bulan. */
+    public static function notaBelumLunas(string $jenis, ?array $dateRange, ?int $tsAkhir, string $cari = ''): \Illuminate\Support\Collection
+    {
+        // Status nota adalah kondisi hari ini. Nota yang lunas SETELAH tanggal akhir
+        // masih piutang per tanggal akhir, jadi tetap diikutkan (sama dengan buku besar 110301).
+        $masihPiutang = fn (string $notaSql) => fn ($q) => $q->where('i.status', 'unpaid')
+            ->when($tsAkhir, fn ($q) => $q->orWhereExists(fn ($p) => $p->selectRaw('1')
+                ->from('pelunasan_piutang_penjualan as p')
+                ->where('p.jenis', $jenis)
+                ->whereRaw("p.no_nota = {$notaSql}")
+                ->where('p.tanggal_bayar', '>', date('Y-m-d', $tsAkhir))));
+
+        if ($jenis === 'ayam') {
+            $piutangQuery = DB::table('invoice_ayam as i')
+                ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
+                ->where('i.lokasi', 'alpa')->where($masihPiutang('i.no_nota'))
+                ->when($dateRange, fn ($q) => $q->whereBetween('i.tgl', $dateRange))
+                ->when($cari !== '', fn ($q) => $q->where(fn ($s) => $s->where('i.no_nota', 'like', "%{$cari}%")->orWhere('c.nm_customer', 'like', "%{$cari}%")))
+                ->select('i.no_nota', 'i.tgl', 'i.id_customer', 'i.qty', 'i.h_satuan', 'c.nm_customer', DB::raw('i.qty * i.h_satuan as total_rp'))
+                ->orderByDesc('i.tgl')->orderByDesc('i.urutan');
+        } elseif ($jenis === 'umum') {
+            $piutangQuery = DB::table('penjualan_agl as i')
+                ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
+                ->where('i.lokasi', 'alpa')->where($masihPiutang("CONCAT('PU-', i.urutan)"))
+                ->when($dateRange, fn ($q) => $q->whereBetween('i.tgl', $dateRange))
+                ->when($cari !== '', fn ($q) => $q->where(fn ($s) => $s->where('i.urutan', 'like', "%{$cari}%")->orWhere('c.nm_customer', 'like', "%{$cari}%")))
+                ->select(DB::raw("CONCAT('PU-', i.urutan) as no_nota"), 'i.tgl', 'i.id_customer', 'c.nm_customer', DB::raw('SUM(i.total_rp) as total_rp'), DB::raw('SUM(i.qty) as qty'))
+                ->groupBy('i.urutan', 'i.tgl', 'i.id_customer', 'c.nm_customer')
+                ->orderByDesc('i.tgl')->orderByDesc('i.urutan');
+        } else {
+            $piutangQuery = DB::table('invoice_telur as i')
+                ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
+                ->whereIn('i.lokasi', ['alpa', 'mtd'])->where($masihPiutang('i.no_nota'))
+                ->when($dateRange, fn ($q) => $q->whereBetween('i.tgl', $dateRange))
+                ->when($cari !== '', fn ($q) => $q->where(fn ($s) => $s->where('i.no_nota', 'like', "%{$cari}%")->orWhere('c.nm_customer', 'like', "%{$cari}%")))
+                // Satu baris per nota: nota campuran pcs+kg tidak boleh terpecah, karena pelunasan dihitung per nota.
+                ->select('i.no_nota', 'i.tgl', 'i.id_customer', DB::raw('GROUP_CONCAT(DISTINCT i.tipe) as tipe'), 'c.nm_customer', DB::raw('SUM(i.total_rp) as total_rp'))
+                ->groupBy('i.no_nota', 'i.tgl', 'i.id_customer', 'c.nm_customer')
+                ->orderByDesc('i.tgl')->orderByDesc('i.no_nota');
+        }
+
+        $allInvoices = $piutangQuery->get();
+
+        $paidByNotaAll = collect();
+        if ($allInvoices->isNotEmpty() && $tsAkhir) {
+            $paidByNotaAll = DB::table('pelunasan_piutang_penjualan')
+                ->where('jenis', $jenis)
+                ->where('tanggal_bayar', '<=', date('Y-m-d', $tsAkhir))
+                ->whereIn('no_nota', $allInvoices->pluck('no_nota')->all())
+                ->groupBy('no_nota')
+                ->pluck(DB::raw('SUM(COALESCE(nilai_piutang_dilunasi, jumlah_bayar))'), 'no_nota');
+        }
+        return $allInvoices->map(function ($item) use ($paidByNotaAll) {
+            $item->nilai_piutang = (float) $item->total_rp;
+            $item->jumlah_dibayar = min($item->nilai_piutang, (float) ($paidByNotaAll[$item->no_nota] ?? 0));
+            $item->sisa_piutang = max(0, $item->nilai_piutang - $item->jumlah_dibayar);
+            // Keep total_rp as the outstanding value for older view consumers.
+            $item->total_rp = $item->sisa_piutang;
+            return $item;
+        })->filter(fn ($item) => $item->total_rp > 0.005)->values();
     }
 
     public function exportRiwayat(Request $request)
