@@ -164,7 +164,13 @@
         <div class="collapse mb-4" id="rincianAwal">
             <div class="card border-0 shadow-sm">
                 <div class="card-body">
-                    <h5 class="mb-2">Rincian Saldo Piutang Awal</h5>
+                    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-2">
+                        <h5 class="mb-0">Rincian Saldo Piutang Awal</h5>
+                        <div class="text-end">
+                            <small class="text-muted d-block">Total sisa</small>
+                            <strong class="text-primary fs-5">{{ $fmt($totalSisaAwal) }}</strong>
+                        </div>
+                    </div>
                     <div class="mb-2"><strong>Rumus:</strong> Saldo awal = jumlah sisa setiap nota yang belum lunas s.d. {{ $previousCutoff->translatedFormat('d F Y') }}. Sisa per nota = nilai nota − pelunasan s.d. tanggal itu.</div>
                     <div class="small text-muted mb-3">
                         Cek: sisa per nota {{ $fmt($totalSisaAwal) }}
