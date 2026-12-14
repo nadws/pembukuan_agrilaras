@@ -208,6 +208,8 @@ class LaporanAkhirBulanController extends Controller
             'rows' => $rows,
             'previousTotal' => (float) $rows->sum('previous'),
             'currentTotal' => (float) $rows->sum('current'),
+            'piutangBulanNota' => $this->piutangPerBulanNota($currentCutoff),
+            'piutangBulanNotaCutoff' => $currentCutoff,
 
             // Penarikan Uang
             'withdrawalRows' => $withdrawalRows,
@@ -1024,6 +1026,83 @@ class LaporanAkhirBulanController extends Controller
             ->groupBy('g.nm_gudang', 'p.id_produk_telur', 'p.nm_telur', 'o.tgl')->orderBy('g.nm_gudang')->orderBy('p.id_produk_telur')
             ->selectRaw('g.nm_gudang, p.nm_telur, o.tgl as tgl_opname, SUM(s.kg - s.kg_kredit) as kg')->get()
             ->filter(fn ($row) => round((float) $row->kg, 2) != 0)->values();
+    }
+
+    // Sisa per nota posisi s.d. $cutoff, dikelompokkan menurut bulan nota (3 bulan terakhir + sebelumnya).
+    private function piutangPerBulanNota(Carbon $cutoff): array
+    {
+        $cut = $cutoff->toDateString();
+        $mulai = $cutoff->copy()->startOfMonth()->subMonthsNoOverflow(2)->toDateString();
+
+        $sumber = [
+            'telur' => DB::table('invoice_telur as i')
+                ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
+                ->whereIn('i.lokasi', ['alpa', 'mtd'])->whereDate('i.tgl', '<=', $cut)
+                ->groupBy('i.no_nota', 'i.tgl', 'c.nm_customer')
+                ->get(['i.no_nota', 'i.tgl', 'c.nm_customer', DB::raw('SUM(i.total_rp) as nilai'), DB::raw("MAX(i.status = 'unpaid') as belum")]),
+            'ayam' => DB::table('invoice_ayam as i')
+                ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
+                ->where('i.lokasi', 'alpa')->whereDate('i.tgl', '<=', $cut)
+                ->groupBy('i.no_nota', 'i.tgl', 'c.nm_customer')
+                ->get(['i.no_nota', 'i.tgl', 'c.nm_customer', DB::raw('SUM(i.qty * i.h_satuan) as nilai'), DB::raw("MAX(i.status = 'unpaid') as belum")]),
+            'umum' => DB::table('penjualan_agl as i')
+                ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
+                ->where('i.lokasi', 'alpa')->whereDate('i.tgl', '<=', $cut)
+                ->groupBy('i.urutan', 'i.tgl', 'c.nm_customer')
+                ->get([DB::raw("CONCAT('PU-', i.urutan) as no_nota"), 'i.tgl', 'c.nm_customer', DB::raw('SUM(i.total_rp) as nilai'), DB::raw("MAX(i.status = 'unpaid') as belum")]),
+        ];
+
+        $notas = collect();
+        foreach ($sumber as $jenis => $rows) {
+            $dibayar = DB::table('pelunasan_piutang_penjualan')
+                ->where('jenis', $jenis)->whereDate('tanggal_bayar', '<=', $cut)
+                ->groupBy('no_nota')
+                ->pluck(DB::raw('SUM(COALESCE(nilai_piutang_dilunasi, jumlah_bayar))'), 'no_nota');
+            // Sama dengan halaman Piutang: nota dihitung piutang jika status unpaid atau masih ada pelunasan sesudah tanggal akhir.
+            $bayarSesudah = DB::table('pelunasan_piutang_penjualan')
+                ->where('jenis', $jenis)->whereDate('tanggal_bayar', '>', $cut)
+                ->distinct()->pluck('no_nota')->flip();
+            $riwayatBayar = DB::table('pelunasan_piutang_penjualan')->where('jenis', $jenis)
+                ->orderBy('tanggal_bayar')
+                ->get(['no_nota', 'tanggal_bayar', DB::raw('COALESCE(nilai_piutang_dilunasi, jumlah_bayar) as nilai')])
+                ->groupBy('no_nota');
+            foreach ($rows as $row) {
+                $nilai = (float) $row->nilai;
+                $belum = (bool) $row->belum || $bayarSesudah->has($row->no_nota);
+                $bayar = $belum ? min($nilai, (float) ($dibayar[$row->no_nota] ?? 0)) : $nilai;
+                $notas->push((object) [
+                    'jenis' => $jenis,
+                    'no_nota' => $row->no_nota,
+                    'tgl' => $row->tgl,
+                    'nm_customer' => $row->nm_customer ?: '(Tanpa nama)',
+                    'nilai' => $nilai,
+                    'dibayar' => $bayar,
+                    'sisa' => max(0, $nilai - $bayar),
+                    'bucket' => $row->tgl < $mulai ? 'lama' : substr($row->tgl, 0, 7),
+                    'pembayaran' => ($riwayatBayar[$row->no_nota] ?? collect())->map(fn ($p) => [
+                        'tgl' => $p->tanggal_bayar,
+                        'nilai' => (float) $p->nilai,
+                        'sesudah' => $p->tanggal_bayar > $cut,
+                    ])->values()->all(),
+                ]);
+            }
+        }
+
+        $bucket = [];
+        $urutan = array_merge(['lama'], array_map(fn ($b) => $b->format('Y-m'), iterator_to_array(CarbonPeriod::create($cutoff->copy()->startOfMonth()->subMonthsNoOverflow(2), '1 month', $cutoff->copy()->startOfMonth()))));
+        foreach ($urutan as $kode) {
+            $grup = $notas->where('bucket', $kode);
+            $bucket[] = [
+                'label' => $kode === 'lama' ? 'Lebih dari 3 bulan' : Carbon::createFromFormat('Y-m-d', $kode . '-01')->translatedFormat('F Y'),
+                'jumlah' => $grup->count(),
+                'nilai' => $grup->sum('nilai'),
+                'dibayar' => $grup->sum('dibayar'),
+                'sisa' => $grup->sum('sisa'),
+                // Bulan nota 3 bulan terakhir: semua nota (termasuk yang sudah lunas) supaya bisa dilacak pembayarannya.
+                'notas' => ($kode === 'lama' ? $grup->where('sisa', '>', 0.005) : $grup)->sortBy('tgl')->values(),
+            ];
+        }
+        return $bucket;
     }
 
     private function balance(int $accountId, Carbon $cutoff): float
