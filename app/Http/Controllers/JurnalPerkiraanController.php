@@ -119,47 +119,64 @@ class JurnalPerkiraanController extends Controller
 
     public function labaRugi(Request $request, LaporanLabaRugiPerkiraanService $service): View
     {
-        $isMobile = (bool) preg_match('/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i', (string) $request->userAgent());
-        $months = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
-            7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
-        ];
-        $years = range(now()->year - 5, now()->year + 1);
-        $result = null;
-        $start = null;
-        $end = null;
-
-        if ($request->filled('bulan_dari')) {
-            $data = $request->validate([
-                'bulan_dari' => ['required', 'integer', 'between:1,12'],
-                'tahun_dari' => ['required', 'integer', 'between:2000,2100'],
-                'bulan_sampai' => ['required', 'integer', 'between:1,12'],
-                'tahun_sampai' => ['required', 'integer', 'between:2000,2100'],
-            ]);
-            $start = Carbon::create($data['tahun_dari'], $data['bulan_dari'], 1)->startOfMonth();
-            $end = Carbon::create($data['tahun_sampai'], $data['bulan_sampai'], 1)->startOfMonth();
-            if ($isMobile) {
-                $end = $start->copy();
-            }
-            if ($start->gt($end)) {
-                throw ValidationException::withMessages(['bulan_sampai' => 'Periode akhir harus setelah periode awal.']);
-            }
-            if ($start->diffInMonths($end) > 23) {
-                throw ValidationException::withMessages(['bulan_sampai' => 'Maksimal laporan 24 bulan.']);
-            }
-            $result = $service->buat($start, $end);
-        }
+        $isMobile = $this->isMobile($request);
+        [$start, $end] = $this->periodeLaporan($request, $isMobile);
 
         return view('jurnal_perkiraan.laba_rugi', [
             'title' => 'Laba/Rugi (Multi Periode)',
             'btnExport' => \SettingHal::btnHal(203, auth()->id()),
-            'months' => $months,
-            'years' => $years,
-            'result' => $result,
+            'months' => $this->namaBulan(),
+            'years' => $this->daftarTahun(),
+            'result' => $start ? $service->buat($start, $end) : null,
             'start' => $start,
             'end' => $end,
             'isMobile' => $isMobile,
         ]);
+    }
+
+    private function isMobile(Request $request): bool
+    {
+        return (bool) preg_match('/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i', (string) $request->userAgent());
+    }
+
+    private function namaBulan(): array
+    {
+        return [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
+            7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+    }
+
+    private function daftarTahun(): array
+    {
+        return range(now()->year - 5, now()->year + 1);
+    }
+
+    /** @return array{0: ?Carbon, 1: ?Carbon} */
+    private function periodeLaporan(Request $request, bool $isMobile): array
+    {
+        if (! $request->filled('bulan_dari')) {
+            return [null, null];
+        }
+        $data = $request->validate([
+            'bulan_dari' => ['required', 'integer', 'between:1,12'],
+            'tahun_dari' => ['required', 'integer', 'between:2000,2100'],
+            'bulan_sampai' => ['required', 'integer', 'between:1,12'],
+            'tahun_sampai' => ['required', 'integer', 'between:2000,2100'],
+        ]);
+        $start = Carbon::create($data['tahun_dari'], $data['bulan_dari'], 1)->startOfMonth();
+        $end = Carbon::create($data['tahun_sampai'], $data['bulan_sampai'], 1)->startOfMonth();
+        if ($isMobile) {
+            $end = $start->copy();
+        }
+        if ($start->gt($end)) {
+            throw ValidationException::withMessages(['bulan_sampai' => 'Periode akhir harus setelah periode awal.']);
+        }
+        if ($start->diffInMonths($end) > 23) {
+            throw ValidationException::withMessages(['bulan_sampai' => 'Maksimal laporan 24 bulan.']);
+        }
+
+        return [$start, $end];
     }
 
     public function detailPenyusutanAktiva(Request $request, AkunPerkiraan $akun_perkiraan): View

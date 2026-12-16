@@ -109,6 +109,16 @@ class LaporanLabaRugiPerkiraanService
         $beforeTaxBudget = $this->subtract($beforeDepreciationBudget, $depreciationBudget);
         $afterTaxBudget = $this->subtract($beforeTaxBudget, $taxBudget);
 
+        $investasiDetail = $this->investasiPerPeriod($akhir);
+        $investasi = $investasiDetail['summary'];
+        $modalRows = $investasiDetail['modalRows'];
+        $hutangRows = $investasiDetail['hutangRows'];
+        $roi = [
+            $this->roiBlock('LABA SETELAH HPP', $gross, $investasi),
+            $this->roiBlock('LABA SETELAH OPERASIONAL', $operatingIncome, $investasi),
+            $this->roiBlock('LABA SETELAH NOP (Nett Opr Profit)', $afterTax, $investasi),
+        ];
+
         return compact(
             'periods', 'revenueRows', 'cogsRows', 'operatingRows', 'otherIncomeRows', 'otherExpenseRows',
             'depreciationRows', 'taxRows', 'revenue', 'cogs', 'gross', 'operating', 'operatingIncome',
@@ -116,8 +126,112 @@ class LaporanLabaRugiPerkiraanService
             'beforeTax', 'taxTotal', 'afterTax', 'revenueBudget', 'cogsBudget', 'grossBudget',
             'operatingBudget', 'operatingIncomeBudget', 'otherIncomeBudget', 'otherExpenseBudget',
             'otherNetBudget', 'beforeDepreciationBudget', 'depreciationBudget', 'beforeTaxBudget',
-            'taxBudget', 'afterTaxBudget'
+            'taxBudget', 'afterTaxBudget', 'investasi', 'roi', 'modalRows', 'hutangRows'
         );
+    }
+
+    /**
+     * Sesuai sheet "Contoh": Modal = akun 300001 + 300004, Hutang JK Panjang = subtree 2201,
+     * Hutang P.Saham belum ada akun. Saldo kumulatif s/d akhir tiap bulan.
+     */
+    private function investasiPerPeriod(Carbon $akhir): array
+    {
+        $accounts = AkunPerkiraan::query()
+            ->whereIn('tipe_akun', ['EQTY', 'LTLY'])
+            ->where('aktif', true)
+            ->get()
+            ->keyBy('id_akun_perkiraan');
+        $modalIds = $accounts->whereIn('kode_perkiraan', ['300001', '300004'])->keys()->all();
+        $hutangRoot = $accounts->firstWhere('kode_perkiraan', '2201');
+        $hutangIds = $hutangRoot ? $this->subtreeOf($accounts, $hutangRoot->getKey()) : [];
+
+        $net = [];
+        DB::table('jurnal_perkiraan as j')
+            ->join('impor_jurnal_perkiraan as i', 'i.id_impor_jurnal_perkiraan', 'j.id_impor_jurnal_perkiraan')
+            ->where('i.status', 'aktif')
+            ->whereDate('j.tanggal', '<=', $akhir->copy()->endOfMonth()->toDateString())
+            ->whereIn('j.id_akun_perkiraan', array_merge($modalIds, $hutangIds))
+            ->groupBy('j.id_akun_perkiraan', 'periode')
+            ->selectRaw("j.id_akun_perkiraan, DATE_FORMAT(j.tanggal, '%Y-%m') as periode, SUM(j.kredit) - SUM(j.debit) as saldo")
+            ->get()
+            ->each(function ($row) use (&$net) {
+                $net[$row->id_akun_perkiraan][$row->periode] = (string) $row->saldo;
+            });
+
+        $saldo = function (array $ids, string $period) use ($net): string {
+            $total = '0.000000000000';
+            foreach ($ids as $id) {
+                foreach ($net[$id] ?? [] as $month => $value) {
+                    if ($month <= $period) {
+                        $total = bcadd($total, $value, 12);
+                    }
+                }
+            }
+
+            return $total;
+        };
+
+        $summary = collect($this->periodKeys)->mapWithKeys(function ($period) use ($saldo, $modalIds, $hutangIds) {
+            $modal = $saldo($modalIds, $period);
+            $hutang = $saldo($hutangIds, $period);
+
+            return [$period => [
+                'modal' => $modal,
+                'hutangJangkaPanjang' => $hutang,
+                'total' => bcadd($modal, $hutang, 12),
+            ]];
+        })->all();
+
+        $rowsFor = fn (array $ids) => collect($ids)
+            ->sortBy(fn ($id) => $accounts->get($id)->kode_perkiraan)
+            ->map(function ($id) use ($accounts, $saldo) {
+                $account = $accounts->get($id);
+                $values = collect($this->periodKeys)->mapWithKeys(fn ($period) => [$period => $saldo([$id], $period)])->all();
+
+                return ['id' => $id, 'kode' => $account->kode_perkiraan, 'nama' => $account->nama, 'values' => $values];
+            })
+            ->filter(fn ($row) => $this->hasValue($row['values']))
+            ->values()
+            ->all();
+
+        return [
+            'summary' => $summary,
+            'modalRows' => $rowsFor($modalIds),
+            'hutangRows' => $rowsFor($hutangIds),
+        ];
+    }
+
+    private function roiBlock(string $label, array $laba, array $investasi): array
+    {
+        $akumulasi = '0.000000000000';
+        $rows = [];
+        foreach ($this->periodKeys as $period) {
+            $akumulasi = bcadd($akumulasi, $laba[$period], 12);
+            $total = $investasi[$period]['total'];
+            $valid = bccomp($total, '0', 12) > 0;
+            $roi = $valid ? bcdiv(bcmul($laba[$period], '100', 12), $total, 4) : null;
+            $roiAkumulasi = $valid ? bcdiv(bcmul($akumulasi, '100', 12), $total, 4) : null;
+            $rows[$period] = [
+                'laba' => $laba[$period],
+                'roi' => $roi,
+                'akumulasi' => $akumulasi,
+                'roiAkumulasi' => $roiAkumulasi,
+                // Dalam (Tahun) = 100% / ROI Akumulasi, sesuai sheet Contoh.
+                'payback' => $roiAkumulasi !== null && bccomp($roiAkumulasi, '0', 4) > 0 ? bcdiv('100', $roiAkumulasi, 2) : null,
+            ];
+        }
+
+        return ['label' => $label, 'periods' => $rows];
+    }
+
+    private function subtreeOf(Collection $accounts, int $id): array
+    {
+        $ids = [$id];
+        foreach ($accounts->where('id_akun_induk', $id)->keys() as $childId) {
+            $ids = array_merge($ids, $this->subtreeOf($accounts, $childId));
+        }
+
+        return $ids;
     }
 
     private function rowsForType(string $type, array $skipIds = []): Collection

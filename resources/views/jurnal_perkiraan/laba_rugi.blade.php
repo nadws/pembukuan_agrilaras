@@ -91,6 +91,88 @@
                     </tbody>
                 </table>
             </div>
+            @php
+                $fmtPct = fn ($value) => $value === null ? '-' : number_format((float) $value, 2, ',', '.') . '%';
+                // Payback = 100 / ROI (%) dalam tahun, ditampilkan "X tahun Y bulan" seperti sheet Contoh.
+                $fmtTahun = fn ($value) => $value === null ? '-' : intdiv((int) round($value * 12), 12) . ' tahun ' . ((int) round($value * 12) % 12) . ' bulan';
+                $cols = $periods->count() + 1;
+                $key = fn ($period) => $period->format('Y-m');
+                $roiHpp = $result['roi'][0]['periods'];
+                $roiOpr = $result['roi'][1]['periods'];
+                $roiNop = $result['roi'][2]['periods'];
+            @endphp
+            <hr class="my-4">
+            <button class="btn btn-outline-primary btn-sm mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#roiSection" aria-expanded="false" aria-controls="roiSection">
+                <i class="fas fa-chevron-down me-1"></i> ROI (Return on Investment)
+            </button>
+            <div class="collapse" id="roiSection">
+            <div class="table-responsive">
+                <table class="table table-sm roi-table align-middle">
+                    <thead><tr><th style="min-width:380px">Deskripsi</th>@foreach ($periods as $period)<th class="text-end" style="min-width:145px">{{ $months[$period->month] }} {{ $period->year }} (IDR)</th>@endforeach</tr></thead>
+                    <tbody>
+                        {{-- LABA SETELAH HPP --}}
+                        <tr class="section-row"><td colspan="{{ $cols }}">LABA SETELAH HPP</td></tr>
+                        <tr class="roi-toggle" data-target="g-rev"><td><i class="fas fa-chevron-right me-1"></i> Pendapatan</td>@foreach ($periods as $period)<td class="text-end">{{ $formatNumber($result['revenue'][$key($period)]) }}</td>@endforeach</tr>
+                        @foreach ($result['revenueRows'] as $row)
+                            <tr class="roi-detail d-none" data-group="g-rev"><td style="padding-left: {{ 24 + $row['depth'] * 16 }}px"><a href="{{ route('jurnal-perkiraan.detail-akun', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => $periods->first()->copy()->startOfMonth()->toDateString(), 'tanggal_akhir' => $periods->last()->copy()->endOfMonth()->toDateString()]) }}" class="text-dark">{{ $row['kode'] }} {{ $row['nama'] }}</a></td>@foreach ($periods as $period)<td class="text-end"><a class="report-amount-link" href="{{ route('jurnal-perkiraan.detail-akun', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => $period->copy()->startOfMonth()->toDateString(), 'tanggal_akhir' => $period->copy()->endOfMonth()->toDateString()]) }}">{{ $formatNumber($row['values'][$key($period)]) }}</a></td>@endforeach</tr>
+                        @endforeach
+                        <tr class="roi-toggle" data-target="g-hpp"><td><i class="fas fa-chevron-right me-1"></i> HPP</td>@foreach ($periods as $period)<td class="text-end">{{ $formatNumber($result['cogs'][$key($period)]) }}</td>@endforeach</tr>
+                        @foreach ($result['cogsRows'] as $row)
+                            <tr class="roi-detail d-none" data-group="g-hpp"><td style="padding-left: {{ 24 + $row['depth'] * 16 }}px"><a href="{{ route('jurnal-perkiraan.detail-akun', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => $periods->first()->copy()->startOfMonth()->toDateString(), 'tanggal_akhir' => $periods->last()->copy()->endOfMonth()->toDateString()]) }}" class="text-dark">{{ $row['kode'] }} {{ $row['nama'] }}</a></td>@foreach ($periods as $period)<td class="text-end"><a class="report-amount-link" href="{{ route('jurnal-perkiraan.detail-akun', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => $period->copy()->startOfMonth()->toDateString(), 'tanggal_akhir' => $period->copy()->endOfMonth()->toDateString()]) }}">{{ $formatNumber($row['values'][$key($period)]) }}</a></td>@endforeach</tr>
+                        @endforeach
+                        <tr class="report-total"><td><b>Total Laba Kotor</b></td>@foreach ($periods as $period)<td class="text-end"><b>{{ $formatNumber($result['gross'][$key($period)]) }}</b></td>@endforeach</tr>
+                        <tr><td>Akumulasi</td>@foreach ($periods as $period)<td class="text-end">{{ $formatNumber($roiHpp[$key($period)]['akumulasi']) }}</td>@endforeach</tr>
+                        <tr><td><b>ROI Akumulasi</b></td>@foreach ($periods as $period)<td class="text-end"><b>{{ $fmtPct($roiHpp[$key($period)]['roiAkumulasi']) }}</b></td>@endforeach</tr>
+                        <tr><td>Dalam (Tahun)</td>@foreach ($periods as $period)<td class="text-end">{{ $fmtTahun($roiHpp[$key($period)]['payback']) }}</td>@endforeach</tr>
+
+                        {{-- LABA SETELAH OPERASIONAL --}}
+                        <tr class="section-row"><td colspan="{{ $cols }}">LABA SETELAH OPERASIONAL</td></tr>
+                        <tr class="roi-toggle" data-target="g-opr"><td><i class="fas fa-chevron-right me-1"></i> Operasional Exp</td>@foreach ($periods as $period)<td class="text-end">{{ $formatNumber($result['operating'][$key($period)]) }}</td>@endforeach</tr>
+                        @foreach ($result['operatingRows'] as $row)
+                            <tr class="roi-detail d-none" data-group="g-opr"><td style="padding-left: {{ 24 + $row['depth'] * 16 }}px"><a href="{{ route('jurnal-perkiraan.detail-akun', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => $periods->first()->copy()->startOfMonth()->toDateString(), 'tanggal_akhir' => $periods->last()->copy()->endOfMonth()->toDateString()]) }}" class="text-dark">{{ $row['kode'] }} {{ $row['nama'] }}</a></td>@foreach ($periods as $period)<td class="text-end"><a class="report-amount-link" href="{{ route('jurnal-perkiraan.detail-akun', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => $period->copy()->startOfMonth()->toDateString(), 'tanggal_akhir' => $period->copy()->endOfMonth()->toDateString()]) }}">{{ $formatNumber($row['values'][$key($period)]) }}</a></td>@endforeach</tr>
+                        @endforeach
+                        <tr class="report-total"><td><b>Laba Setelah Oprs</b></td>@foreach ($periods as $period)<td class="text-end"><b>{{ $formatNumber($result['operatingIncome'][$key($period)]) }}</b></td>@endforeach</tr>
+                        <tr><td>Akumulasi</td>@foreach ($periods as $period)<td class="text-end">{{ $formatNumber($roiOpr[$key($period)]['akumulasi']) }}</td>@endforeach</tr>
+                        <tr><td><b>ROI Akumulasi</b></td>@foreach ($periods as $period)<td class="text-end"><b>{{ $fmtPct($roiOpr[$key($period)]['roiAkumulasi']) }}</b></td>@endforeach</tr>
+                        <tr><td>Dalam (Tahun)</td>@foreach ($periods as $period)<td class="text-end">{{ $fmtTahun($roiOpr[$key($period)]['payback']) }}</td>@endforeach</tr>
+
+                        {{-- LABA SETELAH NOP --}}
+                        <tr class="section-row"><td colspan="{{ $cols }}">LABA SETELAH NOP (Nett Opr Profit)</td></tr>
+                        <tr class="roi-toggle" data-target="g-dep"><td><i class="fas fa-chevron-right me-1"></i> Depresiasi</td>@foreach ($periods as $period)<td class="text-end">{{ $formatNumber($result['depreciationTotal'][$key($period)]) }}</td>@endforeach</tr>
+                        @foreach ($result['depreciationRows'] as $row)
+                            <tr class="roi-detail d-none" data-group="g-dep"><td style="padding-left: {{ 24 + $row['depth'] * 16 }}px"><a href="{{ route('jurnal-perkiraan.detail-penyusutan-aktiva', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => $periods->first()->copy()->startOfMonth()->toDateString(), 'tanggal_akhir' => $periods->last()->copy()->endOfMonth()->toDateString()]) }}" class="text-dark">{{ $row['kode'] }} {{ $row['nama'] }}</a></td>@foreach ($periods as $period)<td class="text-end"><a class="report-amount-link" href="{{ route('jurnal-perkiraan.detail-penyusutan-aktiva', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => $period->copy()->startOfMonth()->toDateString(), 'tanggal_akhir' => $period->copy()->endOfMonth()->toDateString()]) }}">{{ $formatNumber($row['values'][$key($period)]) }}</a></td>@endforeach</tr>
+                        @endforeach
+                        <tr class="roi-toggle" data-target="g-pajak"><td><i class="fas fa-chevron-right me-1"></i> Pajak</td>@foreach ($periods as $period)<td class="text-end">{{ $formatNumber($result['taxTotal'][$key($period)]) }}</td>@endforeach</tr>
+                        @foreach ($result['taxRows'] as $row)
+                            <tr class="roi-detail d-none" data-group="g-pajak"><td style="padding-left: {{ 24 + $row['depth'] * 16 }}px"><a href="{{ route('jurnal-perkiraan.detail-akun', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => $periods->first()->copy()->startOfMonth()->toDateString(), 'tanggal_akhir' => $periods->last()->copy()->endOfMonth()->toDateString()]) }}" class="text-dark">{{ $row['kode'] }} {{ $row['nama'] }}</a></td>@foreach ($periods as $period)<td class="text-end"><a class="report-amount-link" href="{{ route('jurnal-perkiraan.detail-akun', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => $period->copy()->startOfMonth()->toDateString(), 'tanggal_akhir' => $period->copy()->endOfMonth()->toDateString()]) }}">{{ $formatNumber($row['values'][$key($period)]) }}</a></td>@endforeach</tr>
+                        @endforeach
+                        <tr class="report-total"><td><b>Total Laba Bersih</b></td>@foreach ($periods as $period)<td class="text-end"><b>{{ $formatNumber($result['afterTax'][$key($period)]) }}</b></td>@endforeach</tr>
+                        <tr><td>Akumulasi</td>@foreach ($periods as $period)<td class="text-end">{{ $formatNumber($roiNop[$key($period)]['akumulasi']) }}</td>@endforeach</tr>
+                        <tr><td><b>ROI Akumulasi</b></td>@foreach ($periods as $period)<td class="text-end"><b>{{ $fmtPct($roiNop[$key($period)]['roiAkumulasi']) }}</b></td>@endforeach</tr>
+                        <tr><td>Dalam (Tahun)</td>@foreach ($periods as $period)<td class="text-end">{{ $fmtTahun($roiNop[$key($period)]['payback']) }}</td>@endforeach</tr>
+
+                        {{-- INVESTASI --}}
+                        <tr class="section-row"><td colspan="{{ $cols }}">INVESTASI</td></tr>
+                        <tr class="roi-toggle" data-target="g-hutang"><td><i class="fas fa-chevron-right me-1"></i> Hutang JK Panjang</td>@foreach ($periods as $period)<td class="text-end">{{ $formatNumber($result['investasi'][$key($period)]['hutangJangkaPanjang']) }}</td>@endforeach</tr>
+                        @foreach ($result['hutangRows'] as $row)
+                            <tr class="roi-detail d-none" data-group="g-hutang"><td style="padding-left: 40px"><a href="{{ route('jurnal-perkiraan.detail-akun', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => '2000-01-01', 'tanggal_akhir' => $periods->last()->copy()->endOfMonth()->toDateString()]) }}" class="text-dark">{{ $row['kode'] }} {{ $row['nama'] }}</a></td>@foreach ($periods as $period)<td class="text-end"><a class="report-amount-link" href="{{ route('jurnal-perkiraan.detail-akun', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => '2000-01-01', 'tanggal_akhir' => $period->copy()->endOfMonth()->toDateString()]) }}">{{ $formatNumber($row['values'][$key($period)]) }}</a></td>@endforeach</tr>
+                        @endforeach
+                        <tr><td>Hutang P.Saham (belum ada akun)</td>@foreach ($periods as $period)<td class="text-end">0</td>@endforeach</tr>
+                        <tr class="roi-toggle" data-target="g-modal"><td><i class="fas fa-chevron-right me-1"></i> Modal</td>@foreach ($periods as $period)<td class="text-end">{{ $formatNumber($result['investasi'][$key($period)]['modal']) }}</td>@endforeach</tr>
+                        @foreach ($result['modalRows'] as $row)
+                            <tr class="roi-detail d-none" data-group="g-modal"><td style="padding-left: 40px"><a href="{{ route('jurnal-perkiraan.detail-akun', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => '2000-01-01', 'tanggal_akhir' => $periods->last()->copy()->endOfMonth()->toDateString()]) }}" class="text-dark">{{ $row['kode'] }} {{ $row['nama'] }}</a></td>@foreach ($periods as $period)<td class="text-end"><a class="report-amount-link" href="{{ route('jurnal-perkiraan.detail-akun', ['akun_perkiraan' => $row['id'], 'tanggal_awal' => '2000-01-01', 'tanggal_akhir' => $period->copy()->endOfMonth()->toDateString()]) }}">{{ $formatNumber($row['values'][$key($period)]) }}</a></td>@endforeach</tr>
+                        @endforeach
+                        <tr class="report-total"><td><b>Total Investasi</b></td>@foreach ($periods as $period)<td class="text-end"><b>{{ $formatNumber($result['investasi'][$key($period)]['total']) }}</b></td>@endforeach</tr>
+
+                        {{-- RINGKASAN --}}
+                        <tr class="section-row"><td colspan="{{ $cols }}">ROI</td></tr>
+                        <tr><td><b>ROI (%) bulan ini</b></td>@foreach ($periods as $period)<td class="text-end"><b>{{ $fmtPct($roiHpp[$key($period)]['roi']) }}</b></td>@endforeach</tr>
+                        <tr><td>Dalam (Tahun)</td>@foreach ($periods as $period)<td class="text-end">{{ $fmtTahun($roiHpp[$key($period)]['roi'] !== null && (float) $roiHpp[$key($period)]['roi'] > 0 ? 100 / (float) $roiHpp[$key($period)]['roi'] : null) }}</td>@endforeach</tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-muted small mt-2">Klik baris Pendapatan, HPP, Depresiasi, Modal, dst untuk melihat rincian akun. Klik angka akun untuk melihat detail jurnal. Total Investasi = Modal (akun 300001 + 300004) + Hutang JK Panjang (akun 2201) s/d akhir bulan. Hutang P.Saham belum punya akun, jadi 0. ROI (%) = laba kotor bulan itu / Total Investasi bulan itu. ROI Akumulasi = laba kumulatif / Total Investasi bulan itu.</p>
+            </div>
             <p class="text-muted">Nilai hanya berasal dari batch import berstatus aktif.</p>
         @else
             <div class="text-center text-muted py-5"><i class="fas fa-calendar-alt fa-3x mb-3"></i><p>Pilih parameter periode untuk menampilkan laporan.</p></div>
@@ -162,6 +244,15 @@
             .laporan-view-standar .period-column { display:none; }
             .laporan-view-tabs .btn { min-width:130px; }
             .mobile-period-note { display:none; }
+            .roi-table thead th { background:#435ebe !important; color:#fff !important; white-space:nowrap; }
+            .roi-table a, .roi-table a:visited { color:#344767 !important; text-decoration:none; }
+            .roi-table a:hover { color:#0d6efd !important; text-decoration:underline; }
+            .roi-table .report-amount-link { display:block; font-variant-numeric:tabular-nums; }
+            .roi-table .section-row td { background:#eef2f7; font-weight:700; border-top:2px solid #9aa4b2; }
+            .roi-table .report-total td { border-top:1px solid #495057; border-bottom:1px solid #495057; font-weight:700; }
+            .roi-table .roi-toggle { cursor:pointer; }
+            .roi-table .roi-toggle:hover td { background:#f6f8fb; }
+            .roi-table .roi-detail td { font-size:.95em; color:#495057; }
             @media (max-width: 767.98px) {
                 .report-actions { width:100%; display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); }
                 .report-actions .btn { display:flex; align-items:center; justify-content:center; min-height:40px; white-space:nowrap; }
@@ -225,6 +316,20 @@
                 });
             })();
         </script>
+        @if ($result)
+            <script>
+                document.querySelectorAll('.roi-toggle').forEach(function (row) {
+                    row.addEventListener('click', function () {
+                        const open = this.classList.toggle('roi-open');
+                        this.querySelector('i')?.classList.toggle('fa-chevron-right', !open);
+                        this.querySelector('i')?.classList.toggle('fa-chevron-down', open);
+                        document.querySelectorAll('tr[data-group="' + this.dataset.target + '"]').forEach(function (detail) {
+                            detail.classList.toggle('d-none', !open);
+                        });
+                    });
+                });
+            </script>
+        @endif
         @if (! $result)<script>new bootstrap.Modal(document.getElementById('parameterLaporan')).show();</script>@endif
     @endsection
 </x-theme.app>
