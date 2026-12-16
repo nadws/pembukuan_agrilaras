@@ -40,6 +40,22 @@ return [
         'token' => env('PENJUALAN_API_TOKEN'),
     ],
 
+    'jurnal_api' => [
+        'token' => env('JURNAL_API_TOKEN'),
+    ],
+
+    // Tujuan kirim penjualan telur ke JOMA. Token dibuat di JOMA: Pengaturan API, dengan izin kirim faktur.
+    // Pemetaan kode pelanggan dan barang ada di JOMA (Pengaturan API), bukan di sini.
+    'joma_api' => [
+        'url' => env('JOMA_API_URL', 'http://po-agrilaras.test'),
+        'token' => env('JOMA_PENJUALAN_TOKEN'),
+        // Kode barang JOMA per produk dan tipe jual, sama dengan kode di master barang JOMA.
+        'barang' => [
+            '1-kg' => ['kode' => 'T002', 'satuan' => 'Kg'],
+            '1-pcs' => ['kode' => null, 'satuan' => null],
+        ],
+    ],
+
     'ses' => [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),
