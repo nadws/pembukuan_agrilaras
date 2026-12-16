@@ -34,7 +34,8 @@ class JurnalApiController extends Controller
                 'j.debit', 'j.kredit', 'a.kode_perkiraan', 'a.nama',
             ]);
 
-        $transaksi = $rows->groupBy('nomor_transaksi')->take(self::MAX_TRANSAKSI)->map(function ($baris) {
+        // Satu transaksi = tanggal + nomor. Nomor saja bisa sama di tanggal lain.
+        $transaksi = $rows->groupBy(fn ($row) => $row->tanggal.'|'.$row->nomor_transaksi)->take(self::MAX_TRANSAKSI)->map(function ($baris) {
             $pertama = $baris->first();
             $totalDebit = round((float) $baris->sum('debit'), 2);
             $totalKredit = round((float) $baris->sum('kredit'), 2);
@@ -61,7 +62,7 @@ class JurnalApiController extends Controller
             'data' => $transaksi,
             'meta' => [
                 'jumlah_transaksi' => $transaksi->count(),
-                'terpotong' => $rows->groupBy('nomor_transaksi')->count() > self::MAX_TRANSAKSI,
+                'terpotong' => $rows->groupBy(fn ($row) => $row->tanggal.'|'.$row->nomor_transaksi)->count() > self::MAX_TRANSAKSI,
             ],
         ]);
     }
@@ -69,7 +70,8 @@ class JurnalApiController extends Controller
     private function tokenMatches(Request $request): bool
     {
         $expected = (string) config('services.jurnal_api.token');
-        $given = (string) $request->bearerToken();
+        // Terima Authorization: Bearer {token} atau header x-api-key: {token}.
+        $given = (string) ($request->bearerToken() ?: $request->header('x-api-key'));
 
         return $expected !== '' && hash_equals($expected, $given);
     }
