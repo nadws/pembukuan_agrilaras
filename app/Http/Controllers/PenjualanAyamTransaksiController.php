@@ -45,6 +45,8 @@ class PenjualanAyamTransaksiController extends Controller
             'qty' => ['required', 'integer', 'min:1'], 'total_harga' => ['required', 'numeric', 'min:0'], 'keterangan' => ['nullable', 'string', 'max:1000'],
             'id_akun_pembayaran' => ['required', 'integer', 'exists:akun_perkiraan,id_akun_perkiraan'],
         ]);
+        // Total dibulatkan ke rupiah supaya pelunasan tidak menyisakan sen.
+        $data['total_harga'] = round((float) $data['total_harga']);
         $data['h_satuan'] = $data['total_harga'] / $data['qty'];
         $urutan = ((int) DB::table('invoice_ayam')->where('lokasi', 'alpa')->max('urutan')) + 1;
         $nota = 'PA-' . $urutan;
@@ -65,7 +67,8 @@ class PenjualanAyamTransaksiController extends Controller
         $data = $this->notaData($noNota);
         $data['customers'] = DB::table('customer')->orderBy('nm_customer')->get();
         $data['akunPembayaran'] = $this->akunPembayaran();
-        $data['idAkunPembayaran'] = DB::table('jurnal_perkiraan')->where('nomor_transaksi', $noNota)->where('tipe_transaksi', 'Penjualan Ayam')->where('debit', '>', 0)->value('id_akun_perkiraan');
+        $data['idAkunPembayaran'] = DB::table('jurnal_perkiraan as j')->join('impor_jurnal_perkiraan as i', 'i.id_impor_jurnal_perkiraan', '=', 'j.id_impor_jurnal_perkiraan')
+            ->where('i.nama_file', 'Penjualan ayam ' . $noNota)->where('j.tipe_transaksi', 'Penjualan Ayam')->where('j.debit', '>', 0)->value('j.id_akun_perkiraan');
         return view('transaksi.penjualan_ayam.edit', $data);
     }
 
@@ -76,6 +79,8 @@ class PenjualanAyamTransaksiController extends Controller
             'qty' => ['required', 'integer', 'min:1'], 'total_harga' => ['required', 'numeric', 'min:0'], 'keterangan' => ['nullable', 'string', 'max:1000'],
             'id_akun_pembayaran' => ['required', 'integer', 'exists:akun_perkiraan,id_akun_perkiraan'],
         ]);
+        // Total dibulatkan ke rupiah supaya pelunasan tidak menyisakan sen.
+        $data['total_harga'] = round((float) $data['total_harga']);
         $data['h_satuan'] = $data['total_harga'] / $data['qty'];
         $old = DB::table('invoice_ayam')->where('no_nota', $noNota)->where('lokasi', 'alpa')->first();
         abort_unless($old, 404);
@@ -114,7 +119,7 @@ class PenjualanAyamTransaksiController extends Controller
     private function syncJurnal(string $noNota, string $tanggal, int $idCustomer, int $idAkunPembayaran): void
     {
         $item = DB::table('invoice_ayam')->where('no_nota', $noNota)->where('lokasi', 'alpa')->first();
-        $total = (float) $item->qty * (float) $item->h_satuan;
+        $total = round((float) $item->qty * (float) $item->h_satuan, 2);
         $akunBayar = DB::table('akun_perkiraan')->where('id_akun_perkiraan', $idAkunPembayaran)->where('aktif', 1)->whereIn('tipe_akun', ['BANK', 'AREC'])->first();
         $akunJual = DB::table('akun_perkiraan')->where('kode_perkiraan', '400002')->where('aktif', 1)->first();
         abort_unless($akunBayar && $akunJual, 422, 'Akun pembayaran atau Penjualan Ayam belum tersedia.');
@@ -135,13 +140,15 @@ class PenjualanAyamTransaksiController extends Controller
 
     private function hapusStok(string $noNota): void
     {
-        DB::table('stok_ayam')->where('no_nota', $noNota)->delete();
+        // Gudang 2 = stok penjualan alpa; nota Martadah lama bernomor sama ada di gudang 1.
+        DB::table('stok_ayam')->where('no_nota', $noNota)->where('id_gudang', 2)->delete();
     }
 
     private function hapusJurnal(string $noNota): void
     {
-        $ids = DB::table('jurnal_perkiraan')->where('nomor_transaksi', $noNota)->where('tipe_transaksi', 'Penjualan Ayam')->pluck('id_impor_jurnal_perkiraan')->unique();
-        DB::table('jurnal_perkiraan')->where('nomor_transaksi', $noNota)->where('tipe_transaksi', 'Penjualan Ayam')->delete();
+        // Hanya batch milik nota alpa; jurnal Martadah bernomor sama tidak boleh ikut terhapus.
+        $ids = DB::table('impor_jurnal_perkiraan')->where('nama_file', 'Penjualan ayam ' . $noNota)->pluck('id_impor_jurnal_perkiraan');
+        DB::table('jurnal_perkiraan')->whereIn('id_impor_jurnal_perkiraan', $ids)->where('tipe_transaksi', 'Penjualan Ayam')->delete();
         if ($ids->isNotEmpty()) DB::table('impor_jurnal_perkiraan')->whereIn('id_impor_jurnal_perkiraan', $ids)->delete();
     }
 

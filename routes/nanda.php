@@ -306,6 +306,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/laporan/neraca', 'neraca')->name('neraca');
         Route::get('/laporan/neraca/cetak', 'cetakNeraca')->name('neraca.cetak');
         Route::get('/laporan/neraca/export', 'exportNeraca')->name('neraca.export');
+
+        Route::get('/laporan/neraca/export-bulanan', 'exportNeracaBulanan')->name('neraca.export-bulanan');
     });
 
     Route::controller(JurnalController::class)->group(function () {
@@ -751,6 +753,13 @@ Route::controller(Laporan_layerController::class)->group(function () {
 Route::controller(DokumentasiLaporanLayerController::class)->group(function () {
     Route::get('/dokumentasi_laporan_layer', 'index')->name('dokumentasi_laporan_layer');
 });
+Route::controller(\App\Http\Controllers\LaporanPopulasiAyamController::class)->middleware('auth')->group(function () {
+    Route::get('/laporan/populasi-ayam', 'index')->name('laporan.populasi-ayam');
+    Route::get('/laporan/populasi-ayam/export', 'export')->name('laporan.populasi-ayam.export');
+    Route::get('/laporan/populasi-ayam/umur', 'umur')->name('laporan.populasi-ayam.umur');
+    Route::get('/laporan/populasi-ayam/umur/export', 'umurExport')->name('laporan.populasi-ayam.umur.export');
+    Route::get('/laporan/populasi-ayam/{kandang}', 'detail')->whereNumber('kandang')->name('laporan.populasi-ayam.detail');
+});
 Route::controller(LaporanStokPersediaanController::class)->group(function () {
     Route::get('/laporan/stok-persediaan', 'index')->name('laporan.stok-persediaan');
     Route::get('/laporan/stok-persediaan/{produk}', 'detail')->name('laporan.stok-persediaan.detail');
@@ -777,6 +786,9 @@ Route::controller(LaporanAkhirBulanController::class)->group(function () {
     Route::get('/laporan/akhir-bulan', 'index')->name('laporan.akhir-bulan');
     Route::get('/laporan/akhir-bulan/penarikan/{akun}', 'detailPenarikan')->name('laporan.akhir-bulan.penarikan-detail');
     Route::get('/laporan/akhir-bulan/penjualan/{akun}', 'detailPenjualan')->name('laporan.akhir-bulan.penjualan-detail');
+    Route::get('/laporan/akhir-bulan/excel/telur', 'exportTelurExcel')->name('laporan.akhir-bulan.telur-excel');
+    Route::get('/laporan/akhir-bulan/excel/hpp-bulanan', 'exportTelurBulanan')->name('laporan.akhir-bulan.hpp-bulanan');
+    Route::get('/laporan/akhir-bulan/telur/{jenis}', 'detailTelur')->name('laporan.akhir-bulan.telur-detail');
     Route::post('/laporan/akhir-bulan/kecuali', 'saveExclusions')->name('laporan.akhir-bulan.kecuali-save');
     Route::post('/laporan/akhir-bulan/kode-akun', 'saveKodeAkun')->name('laporan.akhir-bulan.kode-akun-save');
 });

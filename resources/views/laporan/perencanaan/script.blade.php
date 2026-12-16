@@ -37,7 +37,13 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('planning-full-bag').value = Math.floor(ratio);
         document.getElementById('planning-bag-rest').value = ((ratio - Math.floor(ratio)) * 10).toFixed(2);
     }
-    form.addEventListener('input', recalculate);
+    form.addEventListener('input', event => {
+        if (event.target.matches('.planning-vaccine-dose')) {
+            const ml = number('planning-population') * (Number(event.target.value) || 0);
+            event.target.closest('.planning-row').querySelector('.planning-vaccine-ml').value = Math.round(ml * 100) / 100;
+        }
+        recalculate();
+    });
     form.addEventListener('change', recalculate);
     $(form).on('change.planning', '.planning-select2', recalculate);
     form.querySelectorAll('.planning-add').forEach(button => button.addEventListener('click', () => {

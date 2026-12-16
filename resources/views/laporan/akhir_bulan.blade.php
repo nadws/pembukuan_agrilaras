@@ -11,6 +11,12 @@
     <x-slot name="cardBody">
         <style>
             .month-filter { padding: 16px; border: 1px solid #dce4f2; border-radius: 12px; background: #f7f9fd; }
+            /* Slot menahan tinggi filter, jadi saat filter disembunyikan/melayang halaman tidak lompat (penyebab kedip). */
+            .month-filter.away { visibility: hidden; }
+            .month-filter.away.open { visibility: visible; position: fixed; right: 20px; bottom: 64px; z-index: 1040; width: 340px; background: #fff; box-shadow: 0 10px 28px rgba(35,60,115,.18); }
+            .month-filter.away.open .row > div { flex: 0 0 100%; max-width: 100%; }
+            .filter-toggle { position: fixed; right: 20px; bottom: 20px; z-index: 1041; padding: 6px 12px; font-size: 12px; border-radius: 20px; box-shadow: 0 4px 10px rgba(35,60,115,.2); opacity: 0; visibility: hidden; transform: translateY(10px); transition: opacity .2s ease, transform .2s ease, visibility .2s; }
+            .filter-toggle.show { opacity: 1; visibility: visible; transform: none; }
             .summary-card { height: 100%; padding: 20px 24px; border: 1px solid #e1e7f2; border-radius: 15px; background: #fff; box-shadow: 0 7px 20px rgba(35,60,115,.07); }
             .summary-card small { display: block; color: #7583a0; font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; }
             .summary-card strong { display: block; margin: 8px 0; color: #18366f; font-size: 25px; }
@@ -52,7 +58,8 @@
         </style>
 
         {{-- Top Month Filter --}}
-        <form method="get" class="month-filter mb-4">
+        <div id="monthFilterSlot" class="mb-4">
+        <form method="get" class="month-filter">
             <div class="row g-2 align-items-end">
                 @foreach($selectedTransactionTypes as $type)
                     <input type="hidden" name="tipe[]" value="{{ $type }}">
@@ -87,6 +94,38 @@
                 </div>
             </div>
         </form>
+        </div>
+        <button type="button" class="btn btn-primary filter-toggle" id="filterToggle"><i class="fas fa-calendar-alt me-1"></i> Filter tanggal</button>
+        <script>
+            (function () {
+                var panel = document.querySelector('.month-filter');
+                var toggle = document.getElementById('filterToggle');
+                // Posisi filter asli di halaman (dihitung saat load, sebelum di-scroll).
+                var batasBawah = panel.getBoundingClientRect().bottom + (window.pageYOffset || 0);
+                document.getElementById('monthFilterSlot').style.minHeight = panel.offsetHeight + 'px';
+                var labelBuka = toggle.innerHTML;
+                var lewatSebelum = null;
+                toggle.addEventListener('click', function () {
+                    panel.classList.toggle('open');
+                    toggle.innerHTML = panel.classList.contains('open') ? '<i class="fas fa-times me-1"></i> Tutup filter' : labelBuka;
+                });
+                // Saat filter asli sudah lewat dari layar: sembunyikan, lalu tombol memunculkannya sebagai panel melayang.
+                function cekScroll() {
+                    var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+                    var lewat = y > batasBawah;
+                    if (lewat === lewatSebelum) return;
+                    lewatSebelum = lewat;
+                    panel.classList.toggle('away', lewat);
+                    toggle.classList.toggle('show', lewat);
+                    if (!lewat) {
+                        panel.classList.remove('open');
+                        toggle.innerHTML = labelBuka;
+                    }
+                }
+                window.addEventListener('scroll', cekScroll, { passive: true });
+                cekScroll();
+            })();
+        </script>
 
         @php 
             $fmt = fn($value) => 'Rp ' . number_format((float)$value, 0, ',', '.'); 
@@ -100,6 +139,7 @@
                     <small>Saldo Piutang Awal</small>
                     <strong>{{ $fmt($previousTotal) }}</strong>
                     <span>Posisi s.d. {{ $previousCutoff->translatedFormat('d F Y') }}</span>
+                    <a href="#rincianAwal" class="small d-block mt-2" data-bs-toggle="collapse">Klik untuk rincian &amp; rumus <i class="fas fa-chevron-down small"></i></a>
                 </div>
             </div>
             <div class="col-md-4">
@@ -107,6 +147,7 @@
                     <small>Saldo Piutang Akhir</small>
                     <strong>{{ $fmt($currentTotal) }}</strong>
                     <span>Posisi s.d. {{ $currentCutoff->translatedFormat('d F Y') }}</span>
+                    <a href="#sisaAkhir" class="small d-block mt-2" data-bs-toggle="collapse">Klik untuk sisa per bulan nota <i class="fas fa-chevron-down small"></i></a>
                 </div>
             </div>
             <div class="col-md-4">
@@ -116,6 +157,52 @@
                     <span>{{ $difference > 0 ? 'Piutang bertambah' : ($difference < 0 ? 'Piutang berkurang' : 'Tidak ada perubahan') }}</span>
                 </div>
             </div>
+        </div>
+
+        {{-- Rincian & rumus Saldo Piutang Awal --}}
+        @php $totalSisaAwal = collect($piutangBulanNotaAwal)->sum('sisa'); @endphp
+        <div class="collapse mb-4" id="rincianAwal">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-2">
+                        <h5 class="mb-0">Rincian Saldo Piutang Awal</h5>
+                        <div class="text-end">
+                            <small class="text-muted d-block">Total sisa</small>
+                            <strong class="text-primary fs-5">{{ $fmt($totalSisaAwal) }}</strong>
+                        </div>
+                    </div>
+                    <div class="mb-2"><strong>Rumus:</strong> Saldo awal = jumlah sisa setiap nota yang belum lunas s.d. {{ $previousCutoff->translatedFormat('d F Y') }}. Sisa per nota = nilai nota − pelunasan s.d. tanggal itu.</div>
+                    <div class="small text-muted mb-3">
+                        Cek: sisa per nota {{ $fmt($totalSisaAwal) }}
+                        = saldo buku akun piutang s.d. {{ $previousCutoff->translatedFormat('d F Y') }} ({{ $fmt($previousTotal) }})
+                        · selisih {{ $fmt($totalSisaAwal - $previousTotal) }}
+                    </div>
+                    @include('laporan.partials.piutang_bulan_nota', ['buckets' => $piutangBulanNotaAwal, 'cutoff' => $previousCutoff, 'prefix' => 'awal'])
+                </div>
+            </div>
+        </div>
+
+        {{-- Sisa piutang per bulan nota, posisi akhir filter --}}
+        @php
+            $totalSisaNota = collect($piutangBulanNota)->sum('sisa');
+        @endphp
+        <div class="collapse mb-4" id="sisaAkhir">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mb-3">
+                    <div>
+                        <h5 class="mb-0">Sisa Piutang per Bulan Nota</h5>
+                        <small class="text-muted">Nota dikelompokkan menurut bulan nota. Sisa = nilai nota dikurangi pelunasan s.d. {{ $piutangBulanNotaCutoff->translatedFormat('d F Y') }}. Klik jumlah nota untuk lihat riwayat bayar tiap nota.</small>
+                    </div>
+                    <div class="text-end">
+                        <small class="text-muted d-block">Total sisa</small>
+                        <strong class="text-primary fs-5">{{ $fmt($totalSisaNota) }}</strong>
+                    </div>
+                </div>
+                @include('laporan.partials.piutang_bulan_nota', ['buckets' => $piutangBulanNota, 'cutoff' => $piutangBulanNotaCutoff, 'prefix' => 'akhir'])
+                <small class="text-muted d-block mt-2">Selisih ke Saldo Piutang Akhir (buku besar): {{ $fmt($currentTotal - $totalSisaNota) }}. Belum diselidiki; kemungkinan jurnal piutang yang tidak punya nota penjualan.</small>
+            </div>
+        </div>
         </div>
 
         {{-- Dual Tables: Laporan Penarikan Uang & Laporan Uang Penjualan --}}
@@ -306,42 +393,135 @@
                     </table>
                 </div>
             </div>
+        @php
+            $bb = fn ($row) => route('pembukuan-baru.buku-besar.detail', ['id' => $row->id_akun_perkiraan, 'tgl1' => $startDate->toDateString(), 'tgl2' => $currentCutoff->toDateString()]);
+        @endphp
         <div class="row g-3 mb-4">
             <div class="col-lg-6">
                 <div class="card border-0 shadow-sm h-100 bank-cost-report">
                     <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center mb-2">
-                    <div><h5 class="mb-0">Laporan Bank Cost</h5><small class="text-muted">Filter akun 110102, 110113, 210101 · tanpa utang usaha ·
-                        @if(!empty($bankCostExclusions))
-                            @foreach($bankCostExclusions as $exc)<code>{{ $exc['pola'] }}</code>{{ !$loop->last ? ', ' : '' }}@endforeach
-                        @endif</small></div>
-                    <strong class="text-primary">{{ $fmt($bankCostTotal) }}</strong>
+                    <div><h5 class="mb-0">Laporan Bank Cost</h5><small class="text-muted">Akun 110102, 110113, 210101 · tanpa utang usaha · saldo s/d akhir periode = buku besar</small></div>
+                    <div class="d-flex align-items-center gap-2"><strong class="text-primary">{{ $fmt($bankCostTotal) }}</strong><button type="button" class="btn btn-outline-secondary gear-button" data-bs-toggle="modal" data-bs-target="#kecualiBankCost" title="Kecualikan keterangan tertentu dari Laporan Bank Cost"><i class="fas fa-cog"></i></button></div>
                 </div>
-                <div class="withdrawal-report bank-cost-report table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Nama Akun</th><th class="amount">Debit</th><th class="amount">Kredit</th><th class="amount">Total</th></tr></thead><tbody>
-                @forelse($bankCostRows as $row)<tr><td><strong>{{ $row->nama }}</strong><small class="d-block text-muted">{{ $row->kode_perkiraan }}</small></td><td class="amount">{{ $fmt($row->debit) }}</td><td class="amount">{{ $fmt($row->kredit) }}</td><td class="amount">{{ $fmt($row->total) }}</td></tr>@empty<tr><td colspan="4" class="text-center text-muted">Tidak ada transaksi bank cost.</td></tr>@endforelse
-                @if($bankCostRows->isNotEmpty())<tr class="total-row"><td>Total</td><td class="amount">{{ $fmt($bankCostDebit) }}</td><td class="amount">{{ $fmt($bankCostCredit) }}</td><td class="amount">{{ $fmt($bankCostTotal) }}</td></tr>@endif
+                <div class="withdrawal-report bank-cost-report table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Nama Akun</th><th class="amount">Debit</th><th class="amount">Kredit</th><th class="amount">Saldo</th></tr></thead><tbody>
+                @forelse($bankCostRows as $row)<tr><td><a href="{{ $bb($row) }}" class="detail-link"><strong>{{ $row->nama }}</strong></a><small class="d-block text-muted">{{ $row->kode_perkiraan }}</small></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Lihat detail buku besar">{{ $fmt($row->debit) }}</a></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Lihat detail buku besar">{{ $fmt($row->kredit) }}</a></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Saldo awal + debit - kredit, lihat detail buku besar">{{ $fmt($row->total) }}</a></td></tr>@empty<tr><td colspan="4" class="text-center text-muted">Tidak ada transaksi bank cost.</td></tr>@endforelse
+                @if($bankCostRows->isNotEmpty())<tr class="total-row"><td>Saldo</td><td class="amount">{{ $fmt($bankCostDebit) }}</td><td class="amount">{{ $fmt($bankCostCredit) }}</td><td class="amount">{{ $fmt($bankCostTotal) }}</td></tr>@endif
                 </tbody></table></div>
                     </div>
                 </div>
             </div>
             <div class="col-lg-6">
                 <div class="card border-0 shadow-sm h-100 bank-project-report"><div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center mb-2"><div><h5 class="mb-0">Laporan Bank Proyek</h5><small class="text-muted">Akun 110101 dan 110114 ·
-                        @if(!empty($bankProjectExclusions))
-                            tanpa @foreach($bankProjectExclusions as $exc)<code>{{ $exc['pola'] }}</code>{{ !$loop->last ? ', ' : '' }}@endforeach
-                        @endif</small></div><strong class="text-primary">{{ $fmt($bankProjectTotal) }}</strong></div>
-                    <div class="withdrawal-report bank-project-report table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Nama Akun</th><th class="amount">Debit</th><th class="amount">Kredit</th><th class="amount">Total</th></tr></thead><tbody>
-                    @forelse($bankProjectRows as $row)<tr><td><strong>{{ $row->nama }}</strong><small class="d-block text-muted">{{ $row->kode_perkiraan }}</small></td><td class="amount">{{ $fmt($row->debit) }}</td><td class="amount">{{ $fmt($row->kredit) }}</td><td class="amount">{{ $fmt($row->total) }}</td></tr>@empty<tr><td colspan="4" class="text-center text-muted">Tidak ada transaksi bank proyek.</td></tr>@endforelse
-                    @if($bankProjectRows->isNotEmpty())<tr class="total-row"><td>Total</td><td class="amount">{{ $fmt($bankProjectDebit) }}</td><td class="amount">{{ $fmt($bankProjectCredit) }}</td><td class="amount">{{ $fmt($bankProjectTotal) }}</td></tr>@endif
+                    <div class="d-flex justify-content-between align-items-center mb-2"><div><h5 class="mb-0">Laporan Bank Proyek</h5><small class="text-muted">Akun 110101 dan 110114 · saldo s/d akhir periode = buku besar</small></div><div class="d-flex align-items-center gap-2"><strong class="text-primary">{{ $fmt($bankProjectTotal) }}</strong><button type="button" class="btn btn-outline-secondary gear-button" data-bs-toggle="modal" data-bs-target="#kecualiBankProject" title="Kecualikan keterangan tertentu dari Laporan Bank Proyek"><i class="fas fa-cog"></i></button></div></div>
+                    <div class="withdrawal-report bank-project-report table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Nama Akun</th><th class="amount">Debit</th><th class="amount">Kredit</th><th class="amount">Saldo</th></tr></thead><tbody>
+                    @forelse($bankProjectRows as $row)<tr><td><a href="{{ $bb($row) }}" class="detail-link"><strong>{{ $row->nama }}</strong></a><small class="d-block text-muted">{{ $row->kode_perkiraan }}</small></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Lihat detail buku besar">{{ $fmt($row->debit) }}</a></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Lihat detail buku besar">{{ $fmt($row->kredit) }}</a></td><td class="amount"><a href="{{ $bb($row) }}" class="detail-link" title="Saldo awal + debit - kredit, lihat detail buku besar">{{ $fmt($row->total) }}</a></td></tr>@empty<tr><td colspan="4" class="text-center text-muted">Tidak ada transaksi bank proyek.</td></tr>@endforelse
+                    @if($bankProjectRows->isNotEmpty())<tr class="total-row"><td>Saldo</td><td class="amount">{{ $fmt($bankProjectDebit) }}</td><td class="amount">{{ $fmt($bankProjectCredit) }}</td><td class="amount">{{ $fmt($bankProjectTotal) }}</td></tr>@endif
                     </tbody></table></div>
                 </div></div>
             </div>
         </div>
         </div>
 
-        <p class="small text-muted mb-0">
-            Saldo piutang, penarikan uang, dan uang penjualan dihitung dari <code>jurnal_perkiraan</code> pada batch jurnal berstatus aktif.
+        {{-- Ringkasan Telur: satu kartu. Ringkasan di atas, Harga & HPP di bawahnya. Export Excel = tampilan ini. --}}
+        @php
+            $n = fn($value) => round((float) $value) == 0 ? '-' : number_format((float) $value, 0);
+            $d = fn($jenis, $extra = []) => route('laporan.akhir-bulan.telur-detail', ['jenis' => $jenis, 'tgl1' => $startDate->toDateString(), 'tgl2' => $currentCutoff->toDateString()] + $extra);
+            $saldoJalan = $telur['saldo_awal'] + $telur['produksi'];
+            $f = fn ($v) => number_format((float) $v, 0, ',', '.');
+            $perKg = fn ($v) => $telur['produksi'] > 0 ? number_format($v / $telur['produksi'], 0, ',', '.') : '0';
+            $tipAkun = fn ($rows) => $rows->isEmpty() ? 'Tidak ada jurnal' : $rows->map(fn ($r) => e($r->kode_perkiraan . ' ' . $r->nama) . ': Rp ' . $f($r->total))->implode('<br>');
+        @endphp
+        <style>
+            .lap-telur { width: 100%; border-collapse: collapse; font-family: Calibri, Arial, sans-serif; font-size: 14px; color: #000; text-transform: uppercase; }
+            .lap-telur td { padding: 2px 6px; white-space: normal; border: 1px solid #000; }
+            .lap-telur td.num { white-space: nowrap; text-align: right; }
+            .lap-telur tr.head td, .lap-telur tr.bold td, .lap-telur tr.fw-bold td { font-weight: 700; }
+            .lap-telur .head td.num { text-align: center; }
+            .lap-telur .garis { border-bottom: 1px solid #000; }
+            .lap-telur .ket { padding-left: 12px; text-transform: none; }
+            .lap-telur a { color: inherit; text-decoration: underline dotted; }
+            .lap-telur a:hover { color: #198754; }
+        </style>
+        <div class="row g-3 mb-4">
+        <div class="col-12 col-lg-6">
+        <div class="card border-0 shadow-sm h-100 ringkasan-telur-card">
+            <div class="card-body table-responsive">
+                <h5 class="mb-0">Ringkasan Telur</h5>
+                <small class="text-muted d-block mb-2">Klik angka bergaris titik untuk melihat detail dan sumber datanya.</small>
+                <div class="mb-3"><a href="{{ route('laporan.akhir-bulan.telur-excel', request()->query()) }}" class="btn btn-success btn-sm"><i class="fas fa-file-excel me-1"></i> Export Excel (Ringkasan Telur &amp; HPP)</a></div>
+
+                <table class="lap-telur">
+                    <tr class="head"><td>PERIODE : {{ $startDate->translatedFormat('d M') }} - {{ $currentCutoff->translatedFormat('d M Y') }} (KG)</td><td class="num">MASUK</td><td class="num">KELUAR</td><td class="num">SALDO</td></tr>
+                    <tr><td>OPENING BAL (SALDO AWAL)</td><td class="num"><a href="{{ $d('stok_awal') }}">{{ $n($telur['saldo_awal']) }}</a></td><td></td><td class="num">{{ $n($telur['saldo_awal']) }}</td></tr>
+                    <tr><td>PRODUK TELUR AYAM</td><td class="num"><a href="{{ $d('produksi') }}">{{ $n($telur['produksi']) }}</a></td><td></td><td class="num">{{ $n($saldoJalan) }}</td></tr>
+                    <tr><td class="garis">PENJUALAN TELUR</td><td class="garis"></td><td class="num garis"><a href="{{ $d('jual') }}">{{ $n($telur['total_jual']) }}</a></td><td class="num garis">{{ $n($saldoJalan - $telur['total_jual']) }}</td></tr>
+                    <tr><td></td><td class="num">{{ $n($saldoJalan) }}</td><td class="num">{{ $n($telur['total_jual']) }}</td><td></td></tr>
+                </table>
+            </div>
+        </div>
+        </div>
+        <div class="col-12 col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body table-responsive">
+                <h5 class="mb-0">Harga &amp; HPP Telur</h5>
+                <small class="text-muted d-block mb-2">Angka bergaris titik bisa diklik ke detail. Arahkan kursor ke angka HPP dan biaya operasional untuk daftar akunnya.</small>
+
+                <table class="lap-telur">
+                    <tr class="head bold"><td>HARGA PERJENIS RATA-RATA JUAL</td><td class="num">KG BERSIH</td><td class="num">RUPIAH</td><td class="num">RP/KG</td></tr>
+                    @foreach($telur['penjualan'] as $row)
+                        @if($row->pcs > 0 && $row->n_kg == 0)
+                        <tr><td>TELUR {{ $row->nm_telur }} (PER PCS)</td><td class="num">{{ $f($row->pcs) }} pcs</td><td class="num"><a href="{{ $d('jual', ['telur' => $row->id_produk_telur]) }}">{{ $n($row->rp_pcs) }}</a></td><td class="num">{{ $n($row->pcs > 0 ? $row->rp_pcs / $row->pcs : 0) }}/pcs</td></tr>
+                        @else
+                        <tr><td>TELUR {{ $row->nm_telur }}</td><td class="num">{{ $n($row->kg) }}</td><td class="num"><a href="{{ $d('jual', ['telur' => $row->id_produk_telur]) }}">{{ $n($row->rp) }}</a></td><td class="num">{{ $n($row->kg > 0 ? $row->rp / $row->kg : 0) }}</td></tr>
+                        @endif
+                    @endforeach
+                    <tr class="fw-bold"><td>RATA-RATA SEMUA TELUR</td><td class="num garis">{{ $n($telur['total_jual']) }}</td><td class="num garis"><a href="{{ $d('jual') }}">{{ $n($telur['rp_jual']) }}</a></td><td class="num garis">{{ $n($telur['harga_rata']) }}</td></tr>
+                </table>
+
+                <table class="lap-telur mt-3">
+                    <tr class="head bold"><td>HPP &amp; MODAL TELUR (PRODUKSI {{ $n($telur['produksi']) }} KG)</td><td class="num">RUPIAH</td><td class="num">RP/KG</td></tr>
+                    <tr><td>HPP TELUR (PAKAN, OBAT, AYAM, RAK, TALI)</td><td class="num" data-bs-toggle="tooltip" data-bs-html="true" data-bs-placement="top" title="{!! $tipAkun($telur['hpp_akun']) !!}"><a href="{{ $d('hpp') }}">{{ $n($telur['hpp']) }}</a></td><td class="num">{{ $n($telur['hpp_kg']) }}</td></tr>
+                    <tr><td class="garis">BIAYA OPERASIONAL</td><td class="num garis" data-bs-toggle="tooltip" data-bs-html="true" data-bs-placement="top" title="{!! $tipAkun($telur['operasional_akun']) !!}"><a href="{{ $d('operasional') }}">{{ $n($telur['operasional']) }}</a></td><td class="num garis">{{ $n($telur['modal_kg'] - $telur['hpp_kg']) }}</td></tr>
+                    <tr><td class="garis">PENYUSUTAN AKTIVA</td><td class="num garis"><a href="{{ $d('penyusutan') }}">{{ $n($telur['penyusutan']) }}</a></td><td class="num garis">{{ $n($telur['modal_kg_susut'] - $telur['modal_kg']) }}</td></tr>
+                    <tr class="fw-bold"><td>MODAL SESUDAH PENYUSUTAN</td><td class="num">{{ $n($telur['biaya'] + $telur['penyusutan']) }}</td><td class="num">{{ $n($telur['modal_kg_susut']) }}</td></tr>
+                </table>
+                @if($telur['penyusutan'] == 0)
+                    <small class="text-warning d-block mt-2">Penyusutan aktiva periode ini belum diposting, jadi modal sesudah penyusutan masih sama.</small>
+                @endif
+            </div>
+        </div>
+        </div>
+        </div>
+
+        an</code> pada batch jurnal berstatus aktif.
         </p>
+
+        {{-- Modal Kecualikan: keterangan jurnal yang cocok tidak dihitung di Laporan Bank Cost / Bank Proyek --}}
+        @foreach([['kecualiBankCost', 'kecuali_bank_cost', 'Laporan Bank Cost', $kecualiBankCostText], ['kecualiBankProject', 'kecuali_bank_project', 'Laporan Bank Proyek', $kecualiBankProjectText]] as [$modalId, $field, $judul, $teks])
+        <div class="modal fade" id="{{ $modalId }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <form method="post" action="{{ route('laporan.akhir-bulan.kecuali-save') }}">
+                        @csrf
+                        <div class="modal-header">
+                            <h5 class="modal-title">Kecualikan dari {{ $judul }}</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                        </div>
+                        <div class="modal-body">
+                            <label class="form-label">Kata di keterangan jurnal (satu per baris)</label>
+                            <textarea name="{{ $field }}" class="form-control" rows="4">{{ $teks }}</textarea>
+                            <small class="text-muted">Jurnal yang keterangannya mengandung kata ini tidak dihitung di tabel dan total. Kosongkan untuk menghitung semua lagi.</small>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+                            <button type="submit" class="btn btn-primary">Simpan</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        @endforeach
 
         {{-- Modal Setting: Filter Penarikan Uang --}}
         <div class="modal fade" id="filterTipeTransaksi" tabindex="-1" aria-hidden="true">

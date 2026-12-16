@@ -7,6 +7,7 @@ use App\Services\LaporanPerencanaanService;
 use App\Services\PerencanaanExportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 
 class LaporanPerencanaanController extends Controller
@@ -141,6 +142,7 @@ class LaporanPerencanaanController extends Controller
         foreach (['obat_pakan', 'obat_air', 'obat_ayam'] as $category) {
             $form[$category] = $medicine->where('kategori', $category)->map(fn ($r) => (array) $r)->values()->all();
         }
+        $form['vaksin'] = []; // Vaksin di form selalu pemakaian baru; yang sudah tercatat tampil di $vaccineUsage.
         $products = DB::table('tb_produk_perencanaan as p')->leftJoin('tb_satuan as s', 's.id_satuan', '=', 'p.dosis_satuan')
             ->leftJoin('tb_satuan as c', 'c.id_satuan', '=', 'p.campuran_satuan')->select('p.*', 's.nm_satuan as satuan', 'c.nm_satuan as satuan_campuran')
             ->orderBy('p.nm_produk')->get();
@@ -151,6 +153,9 @@ class LaporanPerencanaanController extends Controller
             'target' => encrypt(['tgl' => $date, 'id_kandang' => $kandang]), 'canUpdate' => $this->allowed('update'),
             'otherMedicine' => $medicine->whereNotIn('kategori', ['obat_pakan', 'obat_air', 'obat_ayam']),
             'vaccines' => DB::table('tb_vaksin_perencanaan')->where($scope)->get(),
+            'vaccineUsage' => DB::table('stok_produk_perencanaan as s')->join('tb_produk_perencanaan as p', 'p.id_produk', '=', 's.id_pakan')
+                ->where('s.tgl', $date)->where('s.id_kandang', $kandang)->where('p.kategori', 'vaksin')->where('s.pcs_kredit', '>', 0)
+                ->orderBy('s.id_stok_telur')->get(['p.nm_produk', 's.pcs_kredit', 's.no_nota']),
             'stockRows' => DB::table('stok_produk_perencanaan')->where($scope)->get(),
             'journalRows' => DB::table('jurnal_perkiraan')->where('nomor_transaksi', $this->service->number($date, $kandang))
                 ->where('tipe_transaksi', 'Pemakaian Pakan Harian')->get()]);
@@ -180,7 +185,11 @@ class LaporanPerencanaanController extends Controller
             'obat_air.*.id_produk' => 'nullable|integer|exists:tb_produk_perencanaan,id_produk', 'obat_air.*.dosis' => 'nullable|numeric|min:0|max:1000000000',
             'obat_air.*.campuran' => 'nullable|numeric|min:0|max:1000000000', 'obat_air.*.waktu' => 'nullable|date_format:H:i',
             'obat_air.*.cara_pemakaian' => 'nullable|string|max:200', 'obat_air.*.ket' => 'nullable|string|max:200',
-            'obat_ayam.*.id_produk' => 'nullable|integer|exists:tb_produk_perencanaan,id_produk', 'obat_ayam.*.dosis' => 'nullable|numeric|min:0|max:1000000000']);
+            'obat_ayam.*.id_produk' => 'nullable|integer|exists:tb_produk_perencanaan,id_produk', 'obat_ayam.*.dosis' => 'nullable|numeric|min:0|max:1000000000',
+            'vaksin' => 'nullable|array|max:100',
+            'vaksin.*.id_produk' => ['nullable', 'integer', Rule::exists('tb_produk_perencanaan', 'id_produk')->where('kategori', 'vaksin')],
+            'vaksin.*.stok' => 'nullable|required_with:vaksin.*.id_produk|numeric|min:0.01|max:1000000000',
+            'vaksin.*.keterangan' => 'nullable|string|max:500']);
         if ($correction) {
             try {
                 $target = decrypt($data['target']);

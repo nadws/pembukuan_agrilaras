@@ -395,6 +395,12 @@ class NavbarController extends Controller
                 'deskripsi' => 'Export tagihan customer sesuai periode dan format yang dipilih.',
             ],
             [
+                'judul' => 'Laporan Populasi Ayam',
+                'route' => 'laporan.populasi-ayam',
+                'img' => 'report.png',
+                'deskripsi' => 'Sisa ayam hidup per kandang di akhir tiap bulan, termasuk kandang yang sudah selesai.',
+            ],
+            [
                 'judul' => 'Laporan Stok Persediaan',
                 'route' => 'laporan.stok-persediaan',
                 'img' => 'warehouse.png',

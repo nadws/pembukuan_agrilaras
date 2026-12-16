@@ -14,6 +14,18 @@ class PenjualanTelurApiController extends Controller
 {
     private const MAX_NOTA = 300;
 
+    /** Kode gudang di POMA per lokasi pembukuan. */
+    private const KODE_GUDANG_JOMA = ['mtd' => '01', 'alpa' => 'BJM'];
+
+    /** Kode barang di POMA per produk: [kode Pcs, kode KG]. Putih dan Pupuk sudah tidak dipakai. */
+    private const KODE_PRODUK_JOMA = [
+        1 => ['T001', 'T002'], // Utuh
+        2 => ['T003', 'T004'], // Pecah
+        4 => ['T005', 'T006'], // Tipis
+        6 => ['T009', 'T010'], // K2 & XL
+        7 => ['T011', 'T012'], // Ceplok
+    ];
+
     public function __invoke(Request $request): JsonResponse
     {
         abort_unless($this->tokenMatches($request), 401, 'Unauthenticated.');
@@ -25,24 +37,42 @@ class PenjualanTelurApiController extends Controller
             'format' => ['nullable', 'in:joma'],
         ]);
 
-        $lokasi = $validated['lokasi'] ?? 'alpa';
+        $joma = $request->query('format') === 'joma';
+        $lokasi = $validated['lokasi'] ?? ($joma ? null : 'alpa');
 
         $rows = DB::table('invoice_telur as i')
             ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
             ->leftJoin('customer as c2', 'c2.id_customer', '=', 'i.id_customer2')
             ->leftJoin('telur_produk as p', 'p.id_produk_telur', '=', 'i.id_produk')
-            ->where('i.lokasi', $lokasi)
+            ->when($lokasi !== null, fn($q) => $q->where('i.lokasi', $lokasi), fn($q) => $q->whereIn('i.lokasi', ['mtd', 'alpa']))
             ->whereBetween('i.tgl', [$validated['tgl1'], $validated['tgl2']])
             ->orderBy('i.urutan')
             ->orderBy('i.id_invoice_telur')
             ->get([
-                'i.id_invoice_telur', 'i.no_nota', 'i.tgl', 'i.tipe', 'i.status',
-                'i.id_customer', 'c.nm_customer', 'c.kode_customer', 'p.kode_produk', 'i.id_customer2', 'c2.nm_customer as nm_customer2',
-                'i.id_produk', 'p.nm_telur', 'i.pcs', 'i.kg', 'i.kg_jual', 'i.rp_satuan', 'i.total_rp', 'i.admin',
+                'i.id_invoice_telur',
+                'i.no_nota',
+                'i.tgl',
+                'i.tipe',
+                'i.status',
+                'i.lokasi',
+                'i.void',
+                'i.id_customer',
+                'c.nm_customer',
+                'c.kode_customer',
+                'i.id_customer2',
+                'c2.nm_customer as nm_customer2',
+                'i.id_produk',
+                'p.nm_telur',
+                'i.pcs',
+                'i.kg',
+                'i.kg_jual',
+                'i.rp_satuan',
+                'i.total_rp',
+                'i.admin',
             ]);
 
-        if (($validated['format'] ?? null) === 'joma') {
-            return response()->json($this->formatJoma($rows));
+        if ($joma) {
+            return response()->json(['data' => $this->formatJoma($rows)]);
         }
 
         $notas = $rows->groupBy('no_nota')->take(self::MAX_NOTA)->map(function ($items) {
@@ -57,13 +87,13 @@ class PenjualanTelurApiController extends Controller
                 'pelanggan_kedua' => $first->id_customer2 ? ['id' => (int) $first->id_customer2, 'nama' => $first->nm_customer2] : null,
                 'total' => round((float) $items->sum('total_rp'), 2),
                 'admin' => $first->admin,
-                'barang' => $items->map(fn ($row) => [
+                'barang' => $items->map(fn($row) => [
                     'id_baris' => (int) $row->id_invoice_telur,
                     'id_produk' => (int) $row->id_produk,
                     'nama' => $row->nm_telur,
                     // Satu produk bisa dijual per butir (pcs) atau per kg: dipisah supaya bisa dipetakan ke barang yang berbeda di JOMA.
-                    'produk_jual' => $row->id_produk.'-'.$row->tipe,
-                    'label' => $row->nm_telur.($row->tipe === 'pcs' ? ' (PCS)' : ' (GR/KG)'),
+                    'produk_jual' => $row->id_produk . '-' . $row->tipe,
+                    'label' => $row->nm_telur . ($row->tipe === 'pcs' ? ' (PCS)' : ' (GR/KG)'),
                     'tipe' => $row->tipe,
                     'pcs' => (float) $row->pcs,
                     'kg' => (float) $row->kg,
@@ -84,48 +114,76 @@ class PenjualanTelurApiController extends Controller
     }
 
     /**
-     * Setiap nota dalam bentuk body faktur yang diterima JOMA (POST /api/v1/penjualan). Barang yang belum dipetakan
-     * ke kode JOMA ditandai di "catatan" supaya tidak diam-diam hilang.
-     *
-     * @return array{data: list<array<string, mixed>>, meta: array<string, int>}
+     * Format POMA (format=joma): satu nota = satu faktur, grade sama digabung. Tiap grade jadi baris Pcs, dan untuk
+     * jual per kg ditambah baris KG (harga = total / kg bersih). Masalah data masuk ke catatan supaya POMA menolak
+     * nota itu dengan pesan yang jelas.
      */
-    private function formatJoma($rows): array
+    private function formatJoma($rows): \Illuminate\Support\Collection
     {
-        $data = [];
-        $dilewati = 0;
-
-        foreach ($rows->groupBy('no_nota') as $noNota => $items) {
-            $pertama = $items->first();
-            $kodePelanggan = (string) $pertama->kode_customer;
+        return $rows->groupBy(fn($r) => $r->lokasi . '|' . $r->no_nota)->map(function ($items) {
+            $first = $items->first();
             $catatan = [];
+            $barang = [];
 
-            if (blank($kodePelanggan)) {
-                $catatan[] = "Pelanggan {$pertama->nm_customer} belum punya kode pelanggan.";
+            if (blank($first->kode_customer) || $first->kode_customer === '0') {
+                $catatan[] = "Pelanggan {$first->nm_customer} belum punya kode di pembukuan.";
             }
 
-            $barang = $items->map(fn ($row) => [
-                'kode_barang' => (string) $row->kode_produk,
-                'satuan' => $row->tipe === 'kg' ? 'Kg' : 'Pcs',
-                'jumlah' => round($row->tipe === 'kg' ? (float) $row->kg_jual : (float) $row->pcs, 4),
-                'harga' => round((float) $row->rp_satuan, 4),
-            ])->values()->all();
-
-            if ($catatan !== []) {
-                $dilewati++;
+            if (! isset(self::KODE_GUDANG_JOMA[$first->lokasi])) {
+                $catatan[] = "Lokasi {$first->lokasi} belum punya gudang di POMA.";
             }
 
-            $data[] = [
-                'external_ref' => (string) $noNota,
-                'tanggal' => (string) $pertama->tgl,
-                'kode_pelanggan' => $kodePelanggan,
-                'keterangan' => 'Penjualan telur '.$noNota,
-                'barang' => $barang,
+            foreach ($items->groupBy(fn($r) => $r->id_produk . '-' . $r->tipe) as $grup) {
+                $r0 = $grup->first();
+                $kode = self::KODE_PRODUK_JOMA[$r0->id_produk] ?? null;
+
+                if ($kode === null) {
+                    $catatan[] = "Produk {$r0->nm_telur} tidak dipakai lagi di POMA, ganti ke produk yang sama di pembukuan.";
+
+                    continue;
+                }
+
+                $pcs = (float) $grup->sum('pcs');
+                $kg = (float) $grup->sum('kg');
+                $kgBersih = (float) $grup->sum('kg_jual');
+                $total = (float) $grup->sum('total_rp');
+
+                if ($r0->tipe === 'pcs') {
+                    $barang[] = ['kode_barang' => $kode[0], 'satuan' => 'Pcs', 'jumlah' => $pcs, 'harga' => $pcs > 0 ? round($total / $pcs, 4) : 0];
+
+                    continue;
+                }
+
+                $barang[] = ['kode_barang' => $kode[0], 'satuan' => 'Pcs', 'jumlah' => $pcs, 'harga' => 0];
+
+                if ($kgBersih <= 0) {
+                    $catatan[] = "Kg bersih {$r0->nm_telur} 0, tidak bisa dihitung harganya.";
+
+                    continue;
+                }
+
+                $barang[] = [
+                    'kode_barang' => $kode[1],
+                    'satuan' => 'KG',
+                    'jumlah' => $kgBersih,
+                    'harga' => round($total / $kgBersih, 4),
+                    'info' => 'Kg kotor ' . $kg . ' / bersih ' . $kgBersih,
+                ];
+            }
+
+            return [
+                'external_ref' => $first->no_nota,
+                'tanggal' => $first->tgl,
+                'kode_gudang' => self::KODE_GUDANG_JOMA[$first->lokasi] ?? null,
+                'kode_pelanggan' => (string) ($first->kode_customer ?? ''),
+                'keterangan' => 'PENJUALAN TELUR',
+                'batal' => $first->void === 'Y',
+                'barang' => array_values(array_filter($barang, fn($b) => $b['jumlah'] > 0)),
                 'catatan' => $catatan,
             ];
-        }
-
-        return ['data' => $data, 'meta' => ['jumlah_nota' => count($data), 'perlu_dibenahi' => $dilewati]];
+        })->values();
     }
+
     private function tokenMatches(Request $request): bool
     {
         $expected = (string) config('services.penjualan_api.token');
