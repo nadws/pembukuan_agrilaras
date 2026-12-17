@@ -23,9 +23,11 @@ class JurnalApiController extends Controller
             'tgl2' => ['required', 'date_format:Y-m-d', 'after_or_equal:tgl1'],
         ]);
 
-        $rows = DB::table('jurnal_perkiraan as j')
+        $query = DB::table('jurnal_perkiraan as j')
             ->join('akun_perkiraan as a', 'a.id_akun_perkiraan', '=', 'j.id_akun_perkiraan')
-            ->whereBetween('j.tanggal', [$validated['tgl1'], $validated['tgl2']])
+            ->whereBetween('j.tanggal', [$validated['tgl1'], $validated['tgl2']]);
+
+        $rows = $this->batasi($query)
             ->orderBy('j.tanggal')
             ->orderBy('j.nomor_transaksi')
             ->orderBy('j.urutan_detail')
@@ -67,7 +69,13 @@ class JurnalApiController extends Controller
         ]);
     }
 
-    private function tokenMatches(Request $request): bool
+    /** Dipakai turunan untuk membatasi transaksi yang dikirim. Default: semua transaksi. */
+    protected function batasi($query)
+    {
+        return $query;
+    }
+
+    protected function tokenMatches(Request $request): bool
     {
         $expected = (string) config('services.jurnal_api.token');
         // Terima Authorization: Bearer {token} atau header x-api-key: {token}.
