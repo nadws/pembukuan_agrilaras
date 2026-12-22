@@ -215,6 +215,10 @@ Route::middleware('auth')->group(function () {
             Route::put('/pembelian-umum/{nomor_transaksi}', 'updatePembelianUmum')->name('pembelian-umum.update');
             Route::delete('/pembelian-umum/{nomor_transaksi}', 'destroyPembelianUmum')->name('pembelian-umum.destroy');
             Route::delete('/penyesuaian/{nomor_transaksi}', 'destroyPenyesuaian')->name('penyesuaian.destroy');
+
+            // Import Accurate: tanggal dan nomor dikirim di body, bukan di URL.
+            Route::put('/import-accurate-transaksi', 'updateImporAccurate')->name('import-accurate.update');
+            Route::delete('/import-accurate-transaksi', 'destroyImporAccurate')->name('import-accurate.destroy');
         });
 
     Route::middleware('auth')->prefix('master/coa-sync')->name('master.coa-sync.')->group(function () {

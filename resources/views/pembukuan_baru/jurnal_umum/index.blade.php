@@ -1110,10 +1110,29 @@
                                 <td class="text-end">Rp {{ number_format($item->total_debit, 0, ',', '.') }}</td>
                                 <td class="text-end">Rp {{ number_format($item->total_kredit, 0, ',', '.') }}</td>
                                 <td class="text-center">
-                                    <button type="button" class="btn btn-outline-primary btn-sm btn-toggle-detail"
-                                        data-detail-target="{{ $detailId }}">
-                                        Detail
-                                    </button>
+                                    <div class="btn-group btn-group-sm" role="group">
+                                        <button type="button" class="btn btn-outline-primary btn-toggle-detail"
+                                            data-detail-target="{{ $detailId }}" title="Detail">
+                                            <i class="fas fa-eye"></i>
+                                        </button>
+                                        @if(!empty($btnEditJurnal))
+                                        <button type="button" class="btn btn-outline-warning btn-edit-impor-accurate"
+                                            data-tanggal="{{ $item->tanggal }}"
+                                            data-nomor="{{ $item->nomor_transaksi }}"
+                                            data-deskripsi="{{ $detailRows->first()?->deskripsi ?? '' }}"
+                                            title="Edit Deskripsi">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        @endif
+                                        @if(!empty($btnHapusJurnal))
+                                        <button type="button" class="btn btn-outline-danger btn-delete-impor-accurate"
+                                            data-tanggal="{{ $item->tanggal }}"
+                                            data-nomor="{{ $item->nomor_transaksi }}"
+                                            title="Hapus Transaksi">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                        @endif
+                                    </div>
                                 </td>
                             </tr>
                             <tr class="journal-detail-row" id="{{ $detailId }}">
@@ -1332,6 +1351,21 @@
             @csrf
             @method('DELETE')
         </form>
+
+        <form id="formEditImporAccurate" method="POST" action="{{ route('pembukuan-baru.jurnal-umum.import-accurate.update') }}" style="display: none;">
+            @csrf
+            @method('PUT')
+            <input type="hidden" name="tanggal">
+            <input type="hidden" name="nomor_transaksi">
+            <input type="hidden" name="deskripsi">
+        </form>
+
+        <form id="formHapusImporAccurate" method="POST" action="{{ route('pembukuan-baru.jurnal-umum.import-accurate.destroy') }}" style="display: none;">
+            @csrf
+            @method('DELETE')
+            <input type="hidden" name="tanggal">
+            <input type="hidden" name="nomor_transaksi">
+        </form>
     </x-slot>
 
     @section('scripts')
@@ -1351,6 +1385,72 @@
                 });
 
                 // Delete Biaya
+                document.querySelectorAll('.btn-edit-impor-accurate').forEach(function(btn) {
+                    btn.addEventListener('click', function(e) {
+                        e.stopPropagation();
+                        const tanggal = this.dataset.tanggal;
+                        const nomor = this.dataset.nomor;
+                        const deskripsiLama = this.dataset.deskripsi || '';
+
+                        const simpan = (deskripsiBaru) => {
+                            const form = document.getElementById('formEditImporAccurate');
+                            form.elements['tanggal'].value = tanggal;
+                            form.elements['nomor_transaksi'].value = nomor;
+                            form.elements['deskripsi'].value = deskripsiBaru;
+                            form.submit();
+                        };
+
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({
+                                title: 'Edit Deskripsi',
+                                html: `Ubah deskripsi untuk semua baris transaksi <strong>${nomor}</strong>.`,
+                                input: 'text',
+                                inputValue: deskripsiLama,
+                                showCancelButton: true,
+                                confirmButtonText: 'Simpan',
+                                cancelButtonText: 'Batal'
+                            }).then((result) => {
+                                if (result.isConfirmed) simpan(result.value ?? '');
+                            });
+                        } else {
+                            const baru = prompt(`Deskripsi untuk ${nomor}:`, deskripsiLama);
+                            if (baru !== null) simpan(baru);
+                        }
+                    });
+                });
+
+                document.querySelectorAll('.btn-delete-impor-accurate').forEach(function(btn) {
+                    btn.addEventListener('click', function(e) {
+                        e.stopPropagation();
+                        const tanggal = this.dataset.tanggal;
+                        const nomor = this.dataset.nomor;
+
+                        const hapus = () => {
+                            const form = document.getElementById('formHapusImporAccurate');
+                            form.elements['tanggal'].value = tanggal;
+                            form.elements['nomor_transaksi'].value = nomor;
+                            form.submit();
+                        };
+
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({
+                                title: 'Hapus Transaksi?',
+                                html: `Hapus transaksi <strong>${nomor}</strong> beserta seluruh barisnya?<br><small class="text-muted">Tindakan ini tidak bisa dibatalkan.</small>`,
+                                icon: 'warning',
+                                showCancelButton: true,
+                                confirmButtonColor: '#dc3545',
+                                cancelButtonColor: '#6c757d',
+                                confirmButtonText: '<i class="fas fa-trash me-1"></i> Ya, Hapus!',
+                                cancelButtonText: 'Batal'
+                            }).then((result) => {
+                                if (result.isConfirmed) hapus();
+                            });
+                        } else if (confirm(`Hapus transaksi ${nomor} beserta seluruh barisnya? Tidak bisa dibatalkan.`)) {
+                            hapus();
+                        }
+                    });
+                });
+
                 document.querySelectorAll('.btn-delete-biaya').forEach(function(btn) {
                     btn.addEventListener('click', function(e) {
                         e.stopPropagation();

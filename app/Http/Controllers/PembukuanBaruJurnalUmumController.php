@@ -2041,6 +2041,56 @@ class PembukuanBaruJurnalUmumController extends Controller
             ->with('sukses', 'Jurnal penyesuaian berhasil dihapus.');
     }
 
+    /** Ubah deskripsi semua baris satu transaksi Import Accurate. Izin sama dengan edit jurnal manual (226). */
+    public function updateImporAccurate(Request $request): RedirectResponse
+    {
+        abort_unless(! empty(\SettingHal::btnHal(226, auth()->id())), 403);
+
+        $validated = $request->validate([
+            'tanggal' => ['required', 'date_format:Y-m-d'],
+            'nomor_transaksi' => ['required', 'string', 'max:100'],
+            'deskripsi' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $jumlah = DB::table('jurnal_perkiraan')
+            ->where('tanggal', $validated['tanggal'])
+            ->where('nomor_transaksi', $validated['nomor_transaksi'])
+            ->whereIn('tipe_transaksi', self::TIPE_IMPOR_ACCURATE)
+            ->update(['deskripsi' => $validated['deskripsi'] ?? null, 'updated_at' => now()]);
+
+        abort_if($jumlah === 0, 404);
+
+        return redirect()
+            ->route('pembukuan-baru.jurnal-umum.index', ['kelompok' => 'import-accurate'])
+            ->with('sukses', "Deskripsi {$jumlah} baris transaksi {$validated['nomor_transaksi']} berhasil diubah.");
+    }
+
+    /**
+     * Hapus satu transaksi Import Accurate (semua barisnya pada tanggal dan nomor itu).
+     * Batch impor tidak dihapus, karena satu batch bisa berisi banyak transaksi lain. Izin sama dengan hapus jurnal manual (227).
+     */
+    public function destroyImporAccurate(Request $request): RedirectResponse
+    {
+        abort_unless(! empty(\SettingHal::btnHal(227, auth()->id())), 403);
+
+        $validated = $request->validate([
+            'tanggal' => ['required', 'date_format:Y-m-d'],
+            'nomor_transaksi' => ['required', 'string', 'max:100'],
+        ]);
+
+        $jumlah = DB::table('jurnal_perkiraan')
+            ->where('tanggal', $validated['tanggal'])
+            ->where('nomor_transaksi', $validated['nomor_transaksi'])
+            ->whereIn('tipe_transaksi', self::TIPE_IMPOR_ACCURATE)
+            ->delete();
+
+        abort_if($jumlah === 0, 404);
+
+        return redirect()
+            ->route('pembukuan-baru.jurnal-umum.index', ['kelompok' => 'import-accurate'])
+            ->with('sukses', "Transaksi {$validated['nomor_transaksi']} ({$jumlah} baris) berhasil dihapus.");
+    }
+
     public function createAktivaGantung(): View
     {
         return view('pembukuan_baru.jurnal_umum.create_aktiva_gantung', [
