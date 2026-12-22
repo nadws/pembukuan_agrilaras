@@ -27,7 +27,7 @@ class JurnalApiController extends Controller
             ->join('akun_perkiraan as a', 'a.id_akun_perkiraan', '=', 'j.id_akun_perkiraan')
             ->whereBetween('j.tanggal', [$validated['tgl1'], $validated['tgl2']]);
 
-        $rows = $this->batasi($query)
+        $rows = $this->batasi($query, $validated['tgl1'], $validated['tgl2'])
             ->orderBy('j.tanggal')
             ->orderBy('j.nomor_transaksi')
             ->orderBy('j.urutan_detail')
@@ -70,7 +70,7 @@ class JurnalApiController extends Controller
     }
 
     /** Dipakai turunan untuk membatasi transaksi yang dikirim. Default: semua transaksi. */
-    protected function batasi($query)
+    protected function batasi($query, string $tgl1, string $tgl2)
     {
         return $query;
     }
