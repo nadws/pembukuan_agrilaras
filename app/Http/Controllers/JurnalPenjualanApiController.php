@@ -12,7 +12,11 @@ use Illuminate\Support\Facades\DB;
  */
 class JurnalPenjualanApiController extends JurnalApiController
 {
-    private const TIPE_PENYESUAIAN = ['Stok Opname', 'Penyusutan Aktiva', 'Penyesuaian Aktiva'];
+    // Sama dengan kelompok "penyesuaian" di PembukuanBaruJurnalUmumController.
+    private const TIPE_PENYESUAIAN = [
+        'Stok Opname', 'Penyusutan Aktiva', 'Penyesuaian Aktiva', 'Penyesuaian Ayam',
+        'Pemakaian Pakan', 'Pemakaian Pakan Harian', 'Pemakaian Vitamin', 'Pemakaian Vaksin',
+    ];
 
     /** Tanpa batas jumlah transaksi per respons. */
     protected function maksTransaksi(): ?int
