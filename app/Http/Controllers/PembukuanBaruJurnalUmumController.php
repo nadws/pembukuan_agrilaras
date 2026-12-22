@@ -2091,6 +2091,23 @@ class PembukuanBaruJurnalUmumController extends Controller
             ->with('sukses', "Transaksi {$validated['nomor_transaksi']} ({$jumlah} baris) berhasil dihapus.");
     }
 
+    /** Hapus satu baris jurnal Import Accurate berdasarkan id baris. Izin sama dengan hapus jurnal manual (227). */
+    public function destroyImporAccurateBaris(int $id): RedirectResponse
+    {
+        abort_unless(! empty(\SettingHal::btnHal(227, auth()->id())), 403);
+
+        $jumlah = DB::table('jurnal_perkiraan')
+            ->where('id_jurnal_perkiraan', $id)
+            ->whereIn('tipe_transaksi', self::TIPE_IMPOR_ACCURATE)
+            ->delete();
+
+        abort_if($jumlah === 0, 404);
+
+        return redirect()
+            ->route('pembukuan-baru.jurnal-umum.index', ['kelompok' => 'import-accurate'])
+            ->with('sukses', 'Baris transaksi Import Accurate berhasil dihapus.');
+    }
+
     public function createAktivaGantung(): View
     {
         return view('pembukuan_baru.jurnal_umum.create_aktiva_gantung', [

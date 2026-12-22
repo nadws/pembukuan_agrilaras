@@ -219,6 +219,7 @@ Route::middleware('auth')->group(function () {
             // Import Accurate: tanggal dan nomor dikirim di body, bukan di URL.
             Route::put('/import-accurate-transaksi', 'updateImporAccurate')->name('import-accurate.update');
             Route::delete('/import-accurate-transaksi', 'destroyImporAccurate')->name('import-accurate.destroy');
+            Route::delete('/import-accurate-baris/{id}', 'destroyImporAccurateBaris')->name('import-accurate-baris.destroy');
         });
 
     Route::middleware('auth')->prefix('master/coa-sync')->name('master.coa-sync.')->group(function () {

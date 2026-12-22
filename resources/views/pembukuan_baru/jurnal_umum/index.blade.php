@@ -1147,6 +1147,7 @@
                                                         <th>Keterangan</th>
                                                         <th class="text-end">Debit</th>
                                                         <th class="text-end">Kredit</th>
+                                                        @if(!empty($btnHapusJurnal))<th width="60"></th>@endif
                                                     </tr>
                                                 </thead>
                                                 <tbody>
@@ -1157,6 +1158,14 @@
                                                             <td>{{ $detail->deskripsi }}</td>
                                                             <td class="text-end">Rp {{ number_format($detail->debit, 0, ',', '.') }}</td>
                                                             <td class="text-end">Rp {{ number_format($detail->kredit, 0, ',', '.') }}</td>
+                                                            @if(!empty($btnHapusJurnal))
+                                                            <td class="text-center">
+                                                                <button type="button" class="btn btn-outline-danger btn-sm btn-delete-baris-accurate"
+                                                                    data-id="{{ $detail->id_jurnal_perkiraan }}" title="Hapus Baris">
+                                                                    <i class="fas fa-trash"></i>
+                                                                </button>
+                                                            </td>
+                                                            @endif
                                                         </tr>
                                                     @endforeach
                                                 </tbody>
@@ -1366,6 +1375,11 @@
             <input type="hidden" name="tanggal">
             <input type="hidden" name="nomor_transaksi">
         </form>
+
+        <form id="formHapusBarisAccurate" method="POST" action="{{ route('pembukuan-baru.jurnal-umum.import-accurate-baris.destroy', ['id' => 0]) }}" style="display: none;">
+            @csrf
+            @method('DELETE')
+        </form>
     </x-slot>
 
     @section('scripts')
@@ -1448,6 +1462,33 @@
                         } else if (confirm(`Hapus transaksi ${nomor} beserta seluruh barisnya? Tidak bisa dibatalkan.`)) {
                             hapus();
                         }
+                    });
+                });
+
+                document.querySelectorAll('.btn-delete-baris-accurate').forEach(function(btn) {
+                    btn.addEventListener('click', function(e) {
+                        e.stopPropagation();
+                        const form = document.getElementById('formHapusBarisAccurate');
+                        if (typeof Swal === 'undefined') {
+                            if (!confirm('Hapus baris ini? Tidak bisa dibatalkan.')) return;
+                            form.action = form.action.replace(/\/0$/, '/' + this.dataset.id);
+                            form.submit();
+                            return;
+                        }
+                        Swal.fire({
+                            title: 'Hapus Baris?',
+                            html: 'Hapus baris ini saja?<br><small class="text-muted">Tindakan ini tidak bisa dibatalkan.</small>',
+                            icon: 'warning',
+                            showCancelButton: true,
+                            confirmButtonColor: '#dc3545',
+                            cancelButtonColor: '#6c757d',
+                            confirmButtonText: 'Ya, Hapus!',
+                            cancelButtonText: 'Batal'
+                        }).then((result) => {
+                            if (!result.isConfirmed) return;
+                            form.action = form.action.replace(/\/0$/, '/' + this.dataset.id);
+                            form.submit();
+                        });
                     });
                 });
 
