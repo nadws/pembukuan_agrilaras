@@ -2091,6 +2091,114 @@ class PembukuanBaruJurnalUmumController extends Controller
             ->with('sukses', "Transaksi {$validated['nomor_transaksi']} ({$jumlah} baris) berhasil dihapus.");
     }
 
+    /** Form edit satu transaksi Import Accurate (semua baris), memakai form jurnal umum manual. Izin sama dengan edit jurnal manual (226). */
+    public function editImporAccurate(int $id): View
+    {
+        abort_unless(! empty(\SettingHal::btnHal(226, auth()->id())), 403);
+
+        $anchor = DB::table('jurnal_perkiraan')
+            ->where('id_jurnal_perkiraan', $id)
+            ->whereIn('tipe_transaksi', self::TIPE_IMPOR_ACCURATE)
+            ->first(['tanggal', 'nomor_transaksi']);
+
+        abort_unless($anchor, 404);
+
+        $rows = DB::table('jurnal_perkiraan')
+            ->where('tanggal', $anchor->tanggal)
+            ->where('nomor_transaksi', $anchor->nomor_transaksi)
+            ->whereIn('tipe_transaksi', self::TIPE_IMPOR_ACCURATE)
+            ->orderBy('urutan_detail')
+            ->orderBy('id_jurnal_perkiraan')
+            ->get();
+
+        return view('pembukuan_baru.jurnal_umum.create', [
+            'title' => 'Edit Jurnal Import Accurate',
+            'isEdit' => true,
+            'batchManual' => null,
+            'formAction' => route('pembukuan-baru.jurnal-umum.import-accurate.save', $id),
+            'noTransaksi' => $anchor->nomor_transaksi,
+            'jurnalTanggal' => $anchor->tanggal,
+            'detailAwal' => $rows->map(fn($row) => [
+                'id_akun_perkiraan' => $row->id_akun_perkiraan,
+                'deskripsi' => $row->deskripsi,
+                'debit' => (float) $row->debit,
+                'kredit' => (float) $row->kredit,
+            ])->all(),
+            'akun' => DB::table('akun_perkiraan')
+                ->where('aktif', 1)
+                ->orderBy('kode_perkiraan')
+                ->get(['id_akun_perkiraan', 'kode_perkiraan', 'nama']),
+        ]);
+    }
+
+    /** Simpan ulang semua baris satu transaksi Import Accurate. Izin sama dengan edit jurnal manual (226). */
+    public function saveImporAccurate(Request $request, int $id): RedirectResponse
+    {
+        abort_unless(! empty(\SettingHal::btnHal(226, auth()->id())), 403);
+
+        $validated = $request->validate([
+            'tanggal' => ['required', 'date'],
+            'nomor_transaksi' => ['required', 'string', 'max:100'],
+            'keterangan' => ['nullable', 'string'],
+            'detail' => ['required', 'array', 'min:2'],
+            'detail.*.id_akun_perkiraan' => ['required', 'exists:akun_perkiraan,id_akun_perkiraan'],
+            'detail.*.deskripsi' => ['nullable', 'string'],
+            'detail.*.debit' => ['nullable', 'numeric', 'min:0'],
+            'detail.*.kredit' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $detail = collect($validated['detail'])->values()->map(function ($item) {
+            $item['debit'] = round((float) ($item['debit'] ?? 0), 2);
+            $item['kredit'] = round((float) ($item['kredit'] ?? 0), 2);
+            return $item;
+        })->filter(fn($item) => $item['debit'] > 0 || $item['kredit'] > 0)->values();
+
+        if ($detail->count() < 2) {
+            return back()->withErrors(['detail' => 'Minimal isi 2 baris jurnal.'])->withInput();
+        }
+
+        if (round($detail->sum('debit') - $detail->sum('kredit'), 2) !== 0.0) {
+            return back()->withErrors(['detail' => 'Total debit dan kredit harus sama.'])->withInput();
+        }
+
+        DB::transaction(function () use ($id, $validated, $detail) {
+            $anchor = DB::table('jurnal_perkiraan')
+                ->where('id_jurnal_perkiraan', $id)
+                ->whereIn('tipe_transaksi', self::TIPE_IMPOR_ACCURATE)
+                ->lockForUpdate()
+                ->first(['tanggal', 'nomor_transaksi', 'tipe_transaksi', 'id_impor_jurnal_perkiraan']);
+
+            abort_unless($anchor, 404);
+
+            DB::table('jurnal_perkiraan')
+                ->where('tanggal', $anchor->tanggal)
+                ->where('nomor_transaksi', $anchor->nomor_transaksi)
+                ->whereIn('tipe_transaksi', self::TIPE_IMPOR_ACCURATE)
+                ->delete();
+
+            $sekarang = now();
+            DB::table('jurnal_perkiraan')->insert(
+                $detail->map(fn($item, $index) => [
+                    'id_impor_jurnal_perkiraan' => $anchor->id_impor_jurnal_perkiraan,
+                    'id_akun_perkiraan' => $item['id_akun_perkiraan'],
+                    'tanggal' => $validated['tanggal'],
+                    'nomor_transaksi' => $validated['nomor_transaksi'],
+                    'tipe_transaksi' => $anchor->tipe_transaksi,
+                    'urutan_detail' => $index + 1,
+                    'deskripsi' => ($item['deskripsi'] ?? null) ?: ($validated['keterangan'] ?? null),
+                    'debit' => $item['debit'],
+                    'kredit' => $item['kredit'],
+                    'created_at' => $sekarang,
+                    'updated_at' => $sekarang,
+                ])->all()
+            );
+        });
+
+        return redirect()
+            ->route('pembukuan-baru.jurnal-umum.index', ['kelompok' => 'import-accurate'])
+            ->with('sukses', 'Jurnal import Accurate berhasil diperbarui.');
+    }
+
     /** Hapus satu baris jurnal Import Accurate berdasarkan id baris. Izin sama dengan hapus jurnal manual (227). */
     public function destroyImporAccurateBaris(int $id): RedirectResponse
     {

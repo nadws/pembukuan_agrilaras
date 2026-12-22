@@ -1115,14 +1115,12 @@
                                             data-detail-target="{{ $detailId }}" title="Detail">
                                             <i class="fas fa-eye"></i>
                                         </button>
-                                        @if(!empty($btnEditJurnal))
-                                        <button type="button" class="btn btn-outline-warning btn-edit-impor-accurate"
-                                            data-tanggal="{{ $item->tanggal }}"
-                                            data-nomor="{{ $item->nomor_transaksi }}"
-                                            data-deskripsi="{{ $detailRows->first()?->deskripsi ?? '' }}"
-                                            title="Edit Deskripsi">
+                                        @if(!empty($btnEditJurnal) && $detailRows->isNotEmpty())
+                                        <a href="{{ route('pembukuan-baru.jurnal-umum.import-accurate.edit', $detailRows->first()->id_jurnal_perkiraan) }}"
+                                            class="btn btn-outline-warning" title="Edit Jurnal"
+                                            onclick="event.stopPropagation()">
                                             <i class="fas fa-edit"></i>
-                                        </button>
+                                        </a>
                                         @endif
                                         @if(!empty($btnHapusJurnal))
                                         <button type="button" class="btn btn-outline-danger btn-delete-impor-accurate"

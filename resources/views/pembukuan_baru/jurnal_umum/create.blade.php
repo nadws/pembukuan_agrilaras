@@ -138,7 +138,7 @@
             </div>
         @endif
 
-        <form method="POST" action="{{ !empty($isEdit) ? route('pembukuan-baru.jurnal-umum.manual.update', $batchManual->id_impor_jurnal_perkiraan) : route('pembukuan-baru.jurnal-umum.store') }}" id="form-jurnal-step">
+        <form method="POST" action="{{ !empty($formAction) ? $formAction : (!empty($isEdit) ? route('pembukuan-baru.jurnal-umum.manual.update', $batchManual->id_impor_jurnal_perkiraan) : route('pembukuan-baru.jurnal-umum.store')) }}" id="form-jurnal-step">
             @csrf
             @if (!empty($isEdit))
                 @method('PUT')

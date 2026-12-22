@@ -220,6 +220,8 @@ Route::middleware('auth')->group(function () {
             Route::put('/import-accurate-transaksi', 'updateImporAccurate')->name('import-accurate.update');
             Route::delete('/import-accurate-transaksi', 'destroyImporAccurate')->name('import-accurate.destroy');
             Route::delete('/import-accurate-baris/{id}', 'destroyImporAccurateBaris')->name('import-accurate-baris.destroy');
+            Route::get('/import-accurate-transaksi/{id}/edit', 'editImporAccurate')->name('import-accurate.edit');
+            Route::put('/import-accurate-transaksi/{id}/lines', 'saveImporAccurate')->name('import-accurate.save');
         });
 
     Route::middleware('auth')->prefix('master/coa-sync')->name('master.coa-sync.')->group(function () {
