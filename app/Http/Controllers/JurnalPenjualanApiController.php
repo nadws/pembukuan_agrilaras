@@ -14,6 +14,12 @@ class JurnalPenjualanApiController extends JurnalApiController
 {
     private const TIPE_PENYESUAIAN = ['Stok Opname', 'Penyusutan Aktiva', 'Penyesuaian Aktiva'];
 
+    /** Tanpa batas jumlah transaksi per respons. */
+    protected function maksTransaksi(): ?int
+    {
+        return null;
+    }
+
     protected function batasi($query, string $tgl1, string $tgl2)
     {
         // Kunci transaksi (tanggal + nomor) yang lolos filter, dihitung sekali dalam rentang tanggal.

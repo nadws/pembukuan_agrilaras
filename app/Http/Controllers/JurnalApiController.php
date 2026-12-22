@@ -37,7 +37,10 @@ class JurnalApiController extends Controller
             ]);
 
         // Satu transaksi = tanggal + nomor. Nomor saja bisa sama di tanggal lain.
-        $transaksi = $rows->groupBy(fn ($row) => $row->tanggal.'|'.$row->nomor_transaksi)->take(self::MAX_TRANSAKSI)->map(function ($baris) {
+        $kelompok = $rows->groupBy(fn ($row) => $row->tanggal.'|'.$row->nomor_transaksi);
+        $maks = $this->maksTransaksi();
+
+        $transaksi = ($maks === null ? $kelompok : $kelompok->take($maks))->map(function ($baris) {
             $pertama = $baris->first();
             $totalDebit = round((float) $baris->sum('debit'), 2);
             $totalKredit = round((float) $baris->sum('kredit'), 2);
@@ -64,9 +67,15 @@ class JurnalApiController extends Controller
             'data' => $transaksi,
             'meta' => [
                 'jumlah_transaksi' => $transaksi->count(),
-                'terpotong' => $rows->groupBy(fn ($row) => $row->tanggal.'|'.$row->nomor_transaksi)->count() > self::MAX_TRANSAKSI,
+                'terpotong' => $maks !== null && $kelompok->count() > $maks,
             ],
         ]);
+    }
+
+    /** Batas transaksi per respons. Null berarti tanpa batas. */
+    protected function maksTransaksi(): ?int
+    {
+        return self::MAX_TRANSAKSI;
     }
 
     /** Dipakai turunan untuk membatasi transaksi yang dikirim. Default: semua transaksi. */
