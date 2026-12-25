@@ -146,7 +146,7 @@
                                 <th class="text-end">Qty Faktur</th>
                                 <th class="text-end">Sudah Diterima</th>
                                 <th class="text-end">Sisa</th>
-                                <th class="text-end">Total</th>
+                                <th class="text-end">Total Sisa</th>
                                 <th width="190" class="text-center">
                                     @if ($statusPenerimaan === 'belum')
                                         <input type="checkbox" class="form-check-input" id="check-semua-faktur">
@@ -161,6 +161,10 @@
                                 @php
                                     $qtyDiterima = (float) ($penerimaanFaktur[$item->no_faktur] ?? 0);
                                     $qtySisa = max((float) $item->total_qty - $qtyDiterima, 0);
+                                    // Nilai rupiah ikut sisa qty, bukan total faktur penuh.
+                                    $totalSisa = (float) $item->total_qty > 0
+                                        ? (float) $item->total_harga * $qtySisa / (float) $item->total_qty
+                                        : 0;
                                 @endphp
                                 <tr>
                                     <td>{{ $faktur->firstItem() + $nomor }}</td>
@@ -171,7 +175,7 @@
                                     <td class="text-end">{{ number_format($item->total_qty, 2, ',', '.') }}</td>
                                     <td class="text-end">{{ number_format($qtyDiterima, 2, ',', '.') }}</td>
                                     <td class="text-end">{{ number_format($qtySisa, 2, ',', '.') }}</td>
-                                    <td class="text-end">Rp {{ number_format($item->total_harga, 0, ',', '.') }}</td>
+                                    <td class="text-end">Rp {{ number_format($totalSisa, 0, ',', '.') }}</td>
                                     <td class="text-center">
                                         @if ($statusPenerimaan === 'belum')
                                             <input type="checkbox" name="faktur[]" value="{{ $item->id }}"
