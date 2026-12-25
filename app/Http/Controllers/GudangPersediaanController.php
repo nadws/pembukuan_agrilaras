@@ -71,11 +71,45 @@ class GudangPersediaanController extends Controller
 
     public function pakan(Request $request, KartuStokPakanService $service)
     {
+        $pakan = $service->daftar();
+
         return view('gudang_persediaan.pakan', [
             'title' => 'Stok Pakan',
-            'pakan' => $service->daftar(),
+            'pakan' => $pakan,
+            'rekon' => $this->rekonPakan($pakan),
             'satuan' => $this->satuanTampilan($request),
         ]);
+    }
+
+    /** Jembatan saldo 110403 di neraca dengan stok pakan yang punya qty. Hanya baca data. */
+    private function rekonPakan(Collection $pakan): object
+    {
+        $perTipe = DB::table('jurnal_perkiraan as j')
+            ->join('impor_jurnal_perkiraan as i', 'i.id_impor_jurnal_perkiraan', '=', 'j.id_impor_jurnal_perkiraan')
+            ->join('akun_perkiraan as a', 'a.id_akun_perkiraan', '=', 'j.id_akun_perkiraan')
+            ->where('a.kode_perkiraan', '110403')
+            ->where('i.status', 'aktif')
+            ->whereDate('j.tanggal', '<=', now()->toDateString())
+            ->groupBy('i.sumber_data', 'j.tipe_transaksi')
+            ->selectRaw('i.sumber_data, j.tipe_transaksi, SUM(j.debit) as debit, SUM(j.kredit) as kredit, SUM(j.debit) - SUM(j.kredit) as saldo')
+            ->orderBy('i.sumber_data')
+            ->orderByDesc('saldo')
+            ->get();
+
+        $neraca = round((float) $perTipe->sum('saldo'), 2);
+        [$qtyKosong, $adaQty] = $pakan->partition(fn ($item) => round($item->stok_gr, 2) == 0);
+        $stok = round((float) $adaQty->sum('stok_rp'), 2);
+        $sisaKosong = round((float) $qtyKosong->sum('stok_rp'), 2);
+        $belum = round((float) $pakan->sum('belum_rp'), 2);
+
+        return (object) [
+            'neraca' => $neraca,
+            'stok' => $stok,
+            'sisaKosong' => $sisaKosong,
+            'belum' => $belum,
+            'selisih' => round($neraca - $stok - $sisaKosong - $belum, 2),
+            'perTipe' => $perTipe,
+        ];
     }
 
     public function jurnalPakan(string $nomor)

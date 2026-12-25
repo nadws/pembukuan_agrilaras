@@ -31,6 +31,17 @@ class KartuStokPakanTest extends TestCase
         ]);
     }
 
+    public function test_qty_habis_tetap_tampil_bila_masih_ada_rupiah(): void
+    {
+        $this->stok('2026-01-01', 100000, 0, 1000000);
+        $this->stok('2026-01-02', 0, 100000, 900000, 1);
+
+        $baris = app(KartuStokPakanService::class)->daftar()->firstWhere('id_produk', $this->pakan);
+
+        $this->assertEquals(0, $baris->stok_gr);
+        $this->assertEquals(100000, $baris->stok_rp);
+    }
+
     public function test_rupiah_pemakaian_mengikuti_nilai_tersimpan_yang_dijurnal(): void
     {
         $this->stok('2026-01-01', 100, 0, 1000);

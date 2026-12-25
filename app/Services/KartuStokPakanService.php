@@ -59,7 +59,7 @@ class KartuStokPakanService
 
                 return $pakan;
             })
-            ->filter(fn ($pakan) => round($pakan->stok_gr, 2) != 0 || $pakan->belum_gr > 0)
+            ->filter(fn ($pakan) => round($pakan->stok_gr, 2) != 0 || round($pakan->stok_rp) != 0 || $pakan->belum_gr > 0)
             ->values();
     }
 

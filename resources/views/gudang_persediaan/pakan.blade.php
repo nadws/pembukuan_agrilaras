@@ -66,6 +66,36 @@
                 </table>
             </div>
             <small class="text-muted">Rp stok mengikuti nilai yang dijurnal. Rp / Sak = nilai stok dibagi jumlah sak (1 sak = 50.000 gr). Belum datang = faktur pembelian pakan yang belum diterima gudang.</small>
+
+            <h5 class="mt-4 mb-1">Cocokkan dengan Neraca (110403)</h5>
+            <p class="text-muted small mb-2">Posisi hari ini. Selisih = saldo di neraca yang tidak ada pasangannya di kartu stok maupun faktur yang belum datang.</p>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered align-middle" style="max-width: 640px">
+                    <tbody>
+                        <tr class="fw-bold table-light"><td>Persediaan Pakan di neraca</td><td class="text-end">{{ $rp($rekon->neraca) }}</td></tr>
+                        <tr><td>Stok yang ada qty (kartu)</td><td class="text-end">{{ $rp($rekon->stok) }}</td></tr>
+                        <tr><td>Sisa rupiah pakan yang qty-nya sudah 0</td><td class="text-end">{{ $rp($rekon->sisaKosong) }}</td></tr>
+                        <tr><td>Belum datang (faktur belum diterima)</td><td class="text-end">{{ $rp($rekon->belum) }}</td></tr>
+                        <tr class="fw-bold {{ round($rekon->selisih) != 0 ? 'table-warning' : '' }}"><td>Selisih</td><td class="text-end">{{ $rp($rekon->selisih) }}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered align-middle" style="max-width: 640px">
+                    <thead class="table-primary"><tr><th>Sumber</th><th>Isi 110403 per tipe jurnal</th><th class="text-end">Debit</th><th class="text-end">Kredit</th><th class="text-end">Saldo</th></tr></thead>
+                    <tbody>
+                        @foreach ($rekon->perTipe as $tipe)
+                            <tr>
+                                <td>{{ $tipe->sumber_data === 'impor' ? 'Import Accurate' : 'Sistem' }}</td>
+                                <td>{{ $tipe->tipe_transaksi ?: '(tanpa tipe)' }}</td>
+                                <td class="text-end">{{ $rp($tipe->debit) }}</td>
+                                <td class="text-end">{{ $rp($tipe->kredit) }}</td>
+                                <td class="text-end fw-bold">{{ $rp($tipe->saldo) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
         </div>
     </x-slot>
 </x-theme.app>
