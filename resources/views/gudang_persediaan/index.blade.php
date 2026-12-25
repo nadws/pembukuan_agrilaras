@@ -143,7 +143,7 @@
         <div class="warehouse-page">
             <div class="warehouse-heading">
                 <div>
-                    <h4>Gudang Persediaan</h4><small class="text-muted">Saldo berjalan pakan, obat, dan ayam berdasarkan
+                    <h4>Gudang Persediaan</h4><small class="text-muted">Saldo berjalan obat, vaksin, dan ayam berdasarkan
                         seluruh mutasi gudang.</small>
                 </div>
                 @if(!empty($btnOpname))

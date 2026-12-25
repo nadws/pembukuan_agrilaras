@@ -48,6 +48,9 @@ Route::middleware('auth')->group(function () {
         ->name('gudang-persediaan.')
         ->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/pakan', 'pakan')->name('pakan');
+            Route::get('/pakan/jurnal/{nomor}', 'jurnalPakan')->where('nomor', '[A-Za-z0-9._-]+')->name('pakan.jurnal');
+            Route::get('/pakan/{idPakan}', 'kartuPakan')->whereNumber('idPakan')->name('pakan.kartu');
             Route::get('/barang-umum', 'barangUmum')->name('barang-umum');
             Route::get('/barang-umum/opname', 'opnameBarangUmum')->name('barang-umum.opname');
             Route::get('/telur', 'telur')->name('telur');

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\KartuStokPakanService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -17,7 +18,8 @@ class GudangPersediaanController extends Controller
         // gudang tidak penuh; halaman Telur memiliki aturan tampilannya sendiri.
         $cari = trim((string) $request->input('cari'));
         $stokSemua = $this->stockRows()
-            ->filter(fn ($row) => (float) $row->stok != 0)
+            // Pakan punya halaman sendiri (kartu stok pakan).
+            ->filter(fn ($row) => (float) $row->stok != 0 && $row->kategori !== 'pakan')
             ->when($cari !== '', function (Collection $rows) use ($cari) {
                 $needle = mb_strtolower($cari);
 
@@ -64,6 +66,108 @@ class GudangPersediaanController extends Controller
             'nilaiPersediaan' => $stokSemua->sum(fn ($row) => max(0, (float) $row->nilai_stok)),
             'opnameTerakhir' => DB::table('gudang_opname_perencanaan')->max('tanggal'),
             'stokAyam' => $stokAyam,
+        ]);
+    }
+
+    public function pakan(Request $request, KartuStokPakanService $service)
+    {
+        return view('gudang_persediaan.pakan', [
+            'title' => 'Stok Pakan',
+            'pakan' => $service->daftar(),
+            'satuan' => $this->satuanTampilan($request),
+        ]);
+    }
+
+    public function jurnalPakan(string $nomor)
+    {
+        $baris = DB::table('jurnal_perkiraan as j')
+            ->join('akun_perkiraan as a', 'a.id_akun_perkiraan', '=', 'j.id_akun_perkiraan')
+            ->join('impor_jurnal_perkiraan as i', 'i.id_impor_jurnal_perkiraan', '=', 'j.id_impor_jurnal_perkiraan')
+            ->where('i.status', 'aktif')
+            ->where('j.nomor_transaksi', $nomor)
+            ->orderBy('j.urutan_detail')->orderBy('j.id_jurnal_perkiraan')
+            ->get(['j.tanggal', 'j.tipe_transaksi', 'j.deskripsi', 'j.debit', 'j.kredit', 'a.kode_perkiraan', 'a.nama as nama_akun', 'i.id_impor_jurnal_perkiraan as batch']);
+        abort_if($baris->isEmpty(), 404);
+
+        return view('gudang_persediaan.pakan_jurnal', [
+            'title' => 'Jurnal '.$nomor,
+            'nomor' => $nomor,
+            'baris' => $baris,
+            'totalDebit' => (float) $baris->sum('debit'),
+            'totalKredit' => (float) $baris->sum('kredit'),
+            'batch' => $baris->first()->batch,
+        ]);
+    }
+
+    /** Tautan untuk nomor nota/jurnal: halaman jurnal jika ada, lalu detail faktur jika ada. */
+    private function tautanNota(array $nomor): array
+    {
+        $nomor = array_values(array_unique(array_filter($nomor)));
+        if ($nomor === []) {
+            return [];
+        }
+
+        $adaJurnal = DB::table('jurnal_perkiraan as j')
+            ->join('impor_jurnal_perkiraan as i', 'i.id_impor_jurnal_perkiraan', '=', 'j.id_impor_jurnal_perkiraan')
+            ->where('i.status', 'aktif')->whereIn('j.nomor_transaksi', $nomor)
+            ->distinct()->pluck('j.nomor_transaksi')->all();
+        $faktur = DB::table('faktur_pembelian')->whereIn('no_faktur', $nomor)->pluck('id', 'no_faktur')->all();
+
+        $hasil = [];
+        foreach ($nomor as $n) {
+            if (in_array($n, $adaJurnal, true)) {
+                $hasil[$n] = route('gudang-persediaan.pakan.jurnal', $n);
+            } elseif (isset($faktur[$n])) {
+                $hasil[$n] = route('transaksi.faktur-pembelian.detail', $faktur[$n]);
+            }
+        }
+
+        return $hasil;
+    }
+
+    private function satuanTampilan(Request $request): string
+    {
+        $satuan = (string) $request->input('satuan', 'gr');
+
+        return in_array($satuan, KartuStokPakanService::SATUAN, true) ? $satuan : 'gr';
+    }
+
+    public function kartuPakan(Request $request, KartuStokPakanService $service, int $idPakan)
+    {
+        $pakan = DB::table('tb_produk_perencanaan')->where('id_produk', $idPakan)->where('kategori', 'pakan')->first();
+        abort_unless($pakan, 404);
+
+        try {
+            $tgl1 = Carbon::parse($request->input('tgl1', date('Y-m-01')))->format('Y-m-d');
+            $tgl2 = Carbon::parse($request->input('tgl2', date('Y-m-d')))->format('Y-m-d');
+        } catch (\Throwable) {
+            $tgl1 = date('Y-m-01');
+            $tgl2 = date('Y-m-d');
+        }
+        if ($tgl1 > $tgl2) {
+            [$tgl1, $tgl2] = [$tgl2, $tgl1];
+        }
+
+        $kartu = $service->kartu($idPakan);
+        $awal = $kartu->where('tgl', '<', $tgl1)->last();
+        $baris = $kartu->whereBetween('tgl', [$tgl1, $tgl2])->values();
+
+        $nomorTautan = [];
+        foreach ($baris as $row) {
+            $nomorTautan = array_merge($nomorTautan, $row->notas, $row->kandang->pluck('jurnal')->all(), $row->kandang->flatMap(fn ($k) => $k->notas)->all());
+        }
+
+        return view('gudang_persediaan.pakan_kartu', [
+            'tautan' => $this->tautanNota($nomorTautan),
+            'title' => 'Kartu Stok '.$pakan->nm_produk,
+            'pakan' => $pakan,
+            'tgl1' => $tgl1,
+            'tgl2' => $tgl2,
+            'awal' => $awal,
+            'baris' => $baris,
+            'akhir' => $baris->last() ?? $awal,
+            'belumDatang' => $service->belumDatang($idPakan),
+            'satuan' => $this->satuanTampilan($request),
         ]);
     }
 

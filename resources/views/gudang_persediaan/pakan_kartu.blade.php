@@ -1,0 +1,159 @@
+<x-theme.app title="{{ $title }}" table="T" sizeCard="12">
+    <x-slot name="slot">
+        @php
+            $rp = fn ($nilai) => number_format(round($nilai), 0, ',', '.');
+            $gr = fn ($nilai) => \App\Services\KartuStokPakanService::angka((float) $nilai, $satuan);
+            $isi = fn ($nilai) => (float) $nilai != 0 ? $gr($nilai) : '-';
+            $labelSatuan = ['gr' => 'Gr', 'kg' => 'Kg', 'sak' => 'Sak'][$satuan];
+            $label = ['masuk' => 'Masuk', 'dipakai' => 'Dipakai', 'opname' => 'Opname / koreksi'];
+            $parameter = fn ($tambahan = []) => array_merge(['tgl1' => $tgl1, 'tgl2' => $tgl2, 'satuan' => $satuan], $tambahan);
+        @endphp
+        <div class="p-3 p-md-4 bg-white rounded-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                <div>
+                    <h4 class="mb-1">{{ $pakan->nm_produk }}</h4>
+                    <p class="text-muted small mb-0">Klik baris "Dipakai" untuk melihat kandang dan nomor jurnal.</p>
+                </div>
+                <a href="{{ route('gudang-persediaan.pakan', ['satuan' => $satuan]) }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-arrow-left me-1"></i> Kembali</a>
+            </div>
+
+            <form method="GET" class="row g-2 align-items-end mb-3">
+                <input type="hidden" name="satuan" value="{{ $satuan }}">
+                <div class="col-6 col-md-3">
+                    <label for="tgl1" class="form-label small">Dari tanggal</label>
+                    <input type="date" id="tgl1" name="tgl1" value="{{ $tgl1 }}" class="form-control" required>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="tgl2" class="form-label small">Sampai tanggal</label>
+                    <input type="date" id="tgl2" name="tgl2" value="{{ $tgl2 }}" class="form-control" required>
+                </div>
+                <div class="col-md-auto"><button class="btn btn-primary">Tampilkan</button></div>
+            </form>
+
+            <div class="btn-group btn-group-sm mb-3" role="group" aria-label="Satuan">
+                @foreach (['gr' => 'Gr', 'kg' => 'Kg', 'sak' => 'Sak'] as $kode => $nama)
+                    <a href="{{ request()->fullUrlWithQuery(['satuan' => $kode]) }}"
+                        class="btn {{ $satuan === $kode ? 'btn-primary' : 'btn-outline-primary' }}">{{ $nama }}</a>
+                @endforeach
+            </div>
+
+            @if ($belumDatang->isNotEmpty())
+                <div class="alert alert-light border">
+                    <strong>Belum datang</strong>
+                    @foreach ($belumDatang as $faktur)
+                        <div>
+                            <a href="{{ route('transaksi.faktur-pembelian.terima', $faktur->id_faktur) }}">{{ $faktur->no_faktur }}</a>
+                            ({{ tanggal($faktur->tanggal_faktur) }}): {{ $gr($faktur->sisa_gr) }} {{ $labelSatuan }}, Rp {{ $rp($faktur->sisa_rp) }}
+                            <small class="text-muted">· klik untuk terima stok</small>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+
+            <div class="table-responsive">
+                <table class="table table-bordered align-middle text-nowrap">
+                    <thead class="table-primary">
+                        <tr>
+                            <th rowspan="2" class="align-middle">Tanggal</th>
+                            <th rowspan="2" class="align-middle">Keterangan</th>
+                            <th colspan="3" class="text-center">{{ $labelSatuan }}</th>
+                            <th colspan="4" class="text-center">Rp</th>
+                        </tr>
+                        <tr>
+                            <th class="text-end">Masuk</th>
+                            <th class="text-end">Keluar</th>
+                            <th class="text-end">Saldo</th>
+                            <th class="text-end">Debit</th>
+                            <th class="text-end">Kredit</th>
+                            <th class="text-end">Saldo</th>
+                            <th class="text-end">Saldo / Sak</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="table-light fw-bold">
+                            <td>{{ tanggal($tgl1) }}</td>
+                            <td>Saldo awal</td>
+                            <td></td>
+                            <td></td>
+                            <td class="text-end">{{ $gr($awal->saldo_gr ?? 0) }}</td>
+                            <td></td>
+                            <td></td>
+                            <td class="text-end">{{ $rp($awal->saldo_rp ?? 0) }}</td>
+                            <td class="text-end">{{ \App\Services\KartuStokPakanService::rpPerSak($awal->saldo_rp ?? 0, $awal->saldo_gr ?? 0) }}</td>
+                        </tr>
+                        @forelse ($baris as $row)
+                            <tr>
+                                <td>{{ tanggal($row->tgl) }}</td>
+                                <td>
+                                    @if ($row->jenis === 'dipakai')
+                                        <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="collapse"
+                                            data-bs-target=".kandang-{{ $loop->index }}" aria-expanded="false">
+                                            Dipakai {{ $row->kandang->count() }} kandang <i class="fas fa-chevron-down ms-1"></i>
+                                        </button>
+                                    @else
+                                        {{ $label[$row->jenis] }}
+                                        @foreach ($row->notas as $nota)
+                                            @if (isset($tautan[$nota]))
+                                                <a href="{{ $tautan[$nota] }}" class="small d-block">{{ $nota }}</a>
+                                            @else
+                                                <small class="text-muted d-block">{{ $nota }}</small>
+                                            @endif
+                                        @endforeach
+                                    @endif
+                                </td>
+                                <td class="text-end">{{ $isi($row->masuk_gr) }}</td>
+                                <td class="text-end">{{ $isi($row->keluar_gr) }}</td>
+                                <td class="text-end fw-bold">{{ $gr($row->saldo_gr) }}</td>
+                                <td class="text-end">{{ $isi($row->debit) }}</td>
+                                <td class="text-end">{{ $isi($row->kredit) }}</td>
+                                <td class="text-end fw-bold">{{ $rp($row->saldo_rp) }}</td>
+                                <td class="text-end">{{ \App\Services\KartuStokPakanService::rpPerSak($row->saldo_rp, $row->saldo_gr) }}</td>
+                            </tr>
+                            @foreach ($row->kandang as $kandang)
+                                <tr class="collapse kandang-{{ $loop->parent->index }} table-light">
+                                    <td></td>
+                                    <td class="ps-4">{{ $kandang->nama }}
+                                        @if (isset($tautan[$kandang->jurnal]))
+                                            <a href="{{ $tautan[$kandang->jurnal] }}" class="small d-block">{{ $kandang->jurnal }}</a>
+                                        @else
+                                            <small class="text-muted d-block">{{ $kandang->jurnal }}</small>
+                                        @endif
+                                        @foreach ($kandang->notas as $nota)
+                                            @if (isset($tautan[$nota]))
+                                                <a href="{{ $tautan[$nota] }}" class="small d-block">nota {{ $nota }}</a>
+                                            @else
+                                                <small class="text-muted d-block">nota {{ $nota }}</small>
+                                            @endif
+                                        @endforeach
+                                    </td>
+                                    <td></td>
+                                    <td class="text-end">{{ $gr($kandang->gr) }}</td>
+                                    <td></td>
+                                    <td></td>
+                                    <td class="text-end">{{ $rp($kandang->rp) }}</td>
+                                    <td></td>
+                                    <td></td>
+                                </tr>
+                            @endforeach
+                        @empty
+                            <tr><td colspan="9" class="text-center text-muted py-4">Tidak ada transaksi pada periode ini.</td></tr>
+                        @endforelse
+                    </tbody>
+                    <tfoot>
+                        <tr class="fw-bold table-light">
+                            <td colspan="2">Total periode</td>
+                            <td class="text-end">{{ $gr($baris->sum('masuk_gr')) }}</td>
+                            <td class="text-end">{{ $gr($baris->sum('keluar_gr')) }}</td>
+                            <td class="text-end">{{ $gr($akhir->saldo_gr ?? 0) }}</td>
+                            <td class="text-end">{{ $rp($baris->sum('debit')) }}</td>
+                            <td class="text-end">{{ $rp($baris->sum('kredit')) }}</td>
+                            <td class="text-end">{{ $rp($akhir->saldo_rp ?? 0) }}</td>
+                            <td class="text-end">{{ \App\Services\KartuStokPakanService::rpPerSak($akhir->saldo_rp ?? 0, $akhir->saldo_gr ?? 0) }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            <small class="text-muted">Rp mengikuti nilai yang dijurnal (total_rp tersimpan). Saldo / Sak = saldo Rp dibagi jumlah sak saat itu.</small>
+        </div>
+    </x-slot>
+</x-theme.app>
