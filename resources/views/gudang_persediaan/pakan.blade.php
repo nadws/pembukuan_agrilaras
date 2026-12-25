@@ -56,7 +56,7 @@
                             <td>Total</td>
                             <td class="text-end">{{ $gr($totalStokGr) }}</td>
                             <td class="text-end">{{ $rp($totalStokRp) }}</td>
-                            <td class="text-end">{{ \App\Services\KartuStokPakanService::rpPerSak($totalStokRp, $totalStokGr) }}</td>
+                            <td class="text-end">{{ \App\Services\KartuStokPakanService::rpPerSak($rekon->stok, $totalStokGr) }}</td>
                             <td class="text-end">{{ $gr($totalBelumGr) }}</td>
                             <td class="text-end">{{ $rp($totalBelumRp) }}</td>
                             <td class="text-end">{{ $gr($totalStokGr + $totalBelumGr) }}</td>
@@ -65,7 +65,7 @@
                     </tfoot>
                 </table>
             </div>
-            <small class="text-muted">Rp stok mengikuti nilai yang dijurnal. Rp / Sak = nilai stok dibagi jumlah sak (1 sak = 50.000 gr). Belum datang = faktur pembelian pakan yang belum diterima gudang.</small>
+            <small class="text-muted">Rp stok mengikuti nilai yang dijurnal. Rp / Sak = nilai stok dibagi jumlah sak (1 sak = 50.000 gr); di baris Total, sisa rupiah pakan yang qty-nya 0 tidak ikut dihitung. Belum datang = faktur pembelian pakan yang belum diterima gudang.</small>
 
             <h5 class="mt-4 mb-1">Cocokkan dengan Neraca (110403)</h5>
             <p class="text-muted small mb-2">Posisi hari ini. Selisih = saldo di neraca yang tidak ada pasangannya di kartu stok maupun faktur yang belum datang.</p>
