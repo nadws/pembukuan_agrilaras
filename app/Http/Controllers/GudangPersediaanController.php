@@ -100,6 +100,19 @@ class GudangPersediaanController extends Controller
     }
 
     /** Tautan untuk nomor nota/jurnal: halaman jurnal jika ada, lalu detail faktur jika ada. */
+    /** Link faktur untuk setiap nota, sendiri-sendiri (tautanNota memilih jurnal dulu). */
+    private function tautanFaktur(array $nomor): array
+    {
+        $nomor = array_values(array_unique(array_filter($nomor)));
+        if ($nomor === []) {
+            return [];
+        }
+
+        return DB::table('faktur_pembelian')->whereIn('no_faktur', $nomor)->pluck('id', 'no_faktur')
+            ->map(fn ($id) => route('transaksi.faktur-pembelian.detail', $id))
+            ->all();
+    }
+
     private function tautanNota(array $nomor): array
     {
         $nomor = array_values(array_unique(array_filter($nomor)));
@@ -159,6 +172,7 @@ class GudangPersediaanController extends Controller
 
         return view('gudang_persediaan.pakan_kartu', [
             'tautan' => $this->tautanNota($nomorTautan),
+            'tautanFaktur' => $this->tautanFaktur($nomorTautan),
             'title' => 'Kartu Stok '.$pakan->nm_produk,
             'pakan' => $pakan,
             'tgl1' => $tgl1,

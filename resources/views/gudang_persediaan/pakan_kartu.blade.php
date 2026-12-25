@@ -98,6 +98,9 @@
                                             @else
                                                 <small class="text-muted d-block">{{ $nota }}</small>
                                             @endif
+                                            @if (isset($tautanFaktur[$nota]))
+                                                <a href="{{ $tautanFaktur[$nota] }}" class="small d-block text-success">Lihat faktur</a>
+                                            @endif
                                         @endforeach
                                     @endif
                                 </td>
@@ -123,6 +126,9 @@
                                                 <a href="{{ $tautan[$nota] }}" class="small d-block">nota {{ $nota }}</a>
                                             @else
                                                 <small class="text-muted d-block">nota {{ $nota }}</small>
+                                            @endif
+                                            @if (isset($tautanFaktur[$nota]))
+                                                <a href="{{ $tautanFaktur[$nota] }}" class="small d-block text-success">faktur {{ $nota }}</a>
                                             @endif
                                         @endforeach
                                     </td>
