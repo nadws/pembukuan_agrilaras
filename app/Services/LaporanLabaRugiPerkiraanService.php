@@ -226,6 +226,40 @@ class LaporanLabaRugiPerkiraanService
         return ['label' => $label, 'periods' => $rows];
     }
 
+    /**
+     * Ringkasan per tahun dari hasil buat(): laba dijumlah per tahun,
+     * investasi diambil dari bulan terakhir tahun itu (dalam rentang).
+     */
+    public function ringkasanPerTahun(array $result): array
+    {
+        $bulanPerTahun = [];
+        foreach ($result['periods'] as $period) {
+            $bulanPerTahun[$period->year][] = $period->format('Y-m');
+        }
+
+        return collect($bulanPerTahun)->map(function (array $keys) use ($result) {
+            $akhir = end($keys);
+            $investasi = $result['investasi'][$akhir]['total'];
+            $valid = bccomp($investasi, '0', 12) > 0;
+
+            return [
+                'bulanAkhir' => $akhir,
+                'investasi' => $investasi,
+                'blok' => collect($result['roi'])->map(function (array $blok) use ($keys, $investasi, $valid) {
+                    $laba = array_reduce($keys, fn ($carry, $key) => bcadd($carry, $blok['periods'][$key]['laba'], 12), '0.000000000000');
+                    $roi = $valid ? bcdiv(bcmul($laba, '100', 12), $investasi, 4) : null;
+
+                    return [
+                        'label' => $blok['label'],
+                        'laba' => $laba,
+                        'roi' => $roi,
+                        'dalam' => $roi !== null && bccomp($roi, '0', 4) > 0 ? bcdiv('100', $roi, 2) : null,
+                    ];
+                })->values()->all(),
+            ];
+        })->all();
+    }
+
     private function subtreeOf(Collection $accounts, int $id): array
     {
         $ids = [$id];
