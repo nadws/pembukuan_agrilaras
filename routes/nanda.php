@@ -29,6 +29,7 @@ use App\Http\Controllers\JurnalPenyesuaianController;
 use App\Http\Controllers\JurnalPerkiraanController;
 use App\Http\Controllers\Laporan_layerController;
 use App\Http\Controllers\LaporanAkhirBulanController;
+use App\Http\Controllers\LaporanClosingController;
 use App\Http\Controllers\LaporanFakturPajakController;
 use App\Http\Controllers\LaporanLabarugiKandangController;
 use App\Http\Controllers\LaporanPendapatanController;
@@ -798,6 +799,10 @@ Route::controller(LaporanAkhirBulanController::class)->group(function () {
     Route::get('/laporan/akhir-bulan/telur/{jenis}', 'detailTelur')->name('laporan.akhir-bulan.telur-detail');
     Route::post('/laporan/akhir-bulan/kecuali', 'saveExclusions')->name('laporan.akhir-bulan.kecuali-save');
     Route::post('/laporan/akhir-bulan/kode-akun', 'saveKodeAkun')->name('laporan.akhir-bulan.kode-akun-save');
+});
+Route::controller(LaporanClosingController::class)->group(function () {
+    Route::get('/laporan/closing', 'index')->name('laporan.closing');
+    Route::get('/laporan/closing/detail', 'detail')->name('laporan.closing.detail');
 });
 Route::controller(LaporanPendapatanController::class)->group(function () {
     Route::get('/laporan/pendapatan', 'index')->name('laporan.pendapatan');
