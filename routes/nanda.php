@@ -803,6 +803,7 @@ Route::controller(LaporanAkhirBulanController::class)->group(function () {
 Route::controller(LaporanClosingController::class)->group(function () {
     Route::get('/laporan/closing', 'index')->name('laporan.closing');
     Route::get('/laporan/closing/detail', 'detail')->name('laporan.closing.detail');
+    Route::get('/laporan/closing/nota-ayam', 'notaAyam')->name('laporan.closing.nota-ayam');
 });
 Route::controller(LaporanPendapatanController::class)->group(function () {
     Route::get('/laporan/pendapatan', 'index')->name('laporan.pendapatan');

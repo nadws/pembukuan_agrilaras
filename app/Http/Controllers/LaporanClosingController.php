@@ -50,10 +50,13 @@ class LaporanClosingController extends Controller
                 $row->rp_mtd = (float) optional($perLokasi['mtd']->get($row->id_produk_telur))->rp;
             });
         }
+        $umum = $this->umumItems($lokasi, $tgl1, $tgl2);
+        $ayam = $this->ayamItems($lokasi, $tgl1, $tgl2);
         $pelunasanAkun = $this->pelunasanPerAkun($lokasi, $tgl1, $tgl2);
-        $piutangOrang = $this->piutangPerOrang($lokasi, $tgl1, $tgl2);
 
         $totalRp = (float) $bills->sum('ttl_rp');
+        $totalUmum = (float) $umum->sum('rp');
+        $totalAyam = (float) $ayam->sum('rp');
         $ringkasan = [
             'total' => $totalRp,
             'jumlah_bill' => $bills->count(),
@@ -63,7 +66,11 @@ class LaporanClosingController extends Controller
             'pcs' => (float) $items->sum('pcs'),
             'kg' => (float) $items->sum('kg'),
             'pelunasan' => (float) $pelunasanAkun->sum('total'),
-            'piutang_akhir' => (float) $piutangOrang->sum('sisa'),
+            'total_umum' => $totalUmum,
+            'total_ayam' => $totalAyam,
+            'total_semua' => $totalRp + $totalUmum + $totalAyam,
+            // Sisa penjualan yang lunas tapi uangnya masuk di tanggal lain (dihitung dari selisih agar selalu balance).
+            'lunas_tanggal_lain' => ($totalRp + $totalUmum + $totalAyam) - (float) $pelunasanAkun->sum('total') - (float) $bills->where('status', 'unpaid')->sum('ttl_rp'),
             'total_bjm' => (float) $bills->where('lokasi', 'alpa')->sum('ttl_rp'),
             'total_mtd' => (float) $bills->where('lokasi', 'mtd')->sum('ttl_rp'),
         ];
@@ -81,9 +88,10 @@ class LaporanClosingController extends Controller
             'lokasiOptions' => self::LOKASI,
             'ringkasan' => $ringkasan,
             'items' => $items,
+            'umum' => $umum,
+            'ayam' => $ayam,
             'bills' => $bills,
             'pelunasanAkun' => $pelunasanAkun,
-            'piutangOrang' => $piutangOrang,
         ]);
     }
 
@@ -142,6 +150,39 @@ class LaporanClosingController extends Controller
             })
             ->filter(fn ($row) => (float) $row->rp != 0 || (float) $row->kg != 0 || (float) $row->pcs != 0)
             ->values();
+    }
+
+    /** Penjualan umum (penjualan_agl, mis. karung, pupuk) per produk. */
+    private function umumItems(string $lokasi, string $tgl1, string $tgl2): Collection
+    {
+        return DB::table('penjualan_agl as a')
+            ->join('tb_produk as p', 'p.id_produk', '=', 'a.id_produk')
+            ->where('a.void', 'T')->whereIn('a.lokasi', $this->kodeLokasi($lokasi))
+            ->whereBetween('a.tgl', [$tgl1, $tgl2])
+            ->groupBy('p.id_produk', 'p.nm_produk')
+            ->orderByDesc(DB::raw('SUM(a.total_rp)'))
+            ->get(['p.id_produk', 'p.nm_produk', DB::raw('SUM(a.qty) as qty'), DB::raw('SUM(a.total_rp) as rp')])
+            ->map(fn ($r) => (object) [
+                'id_produk' => $r->id_produk,
+                'nama' => $r->nm_produk,
+                'qty' => (float) $r->qty,
+                'rp' => (float) $r->rp,
+                'harga' => (float) $r->qty > 0 ? (float) $r->rp / (float) $r->qty : 0,
+            ]);
+    }
+
+    /** Penjualan ayam (invoice_ayam) dalam rentang, satu baris. */
+    private function ayamItems(string $lokasi, string $tgl1, string $tgl2): Collection
+    {
+        $t = DB::table('invoice_ayam')->whereIn('lokasi', $this->kodeLokasi($lokasi))->whereBetween('tgl', [$tgl1, $tgl2])
+            ->selectRaw('SUM(qty) as qty, SUM(qty * h_satuan) as rp')->first();
+
+        return (float) $t->qty == 0 && (float) $t->rp == 0 ? collect() : collect([(object) [
+            'nama' => 'Ayam',
+            'qty' => (float) $t->qty,
+            'rp' => (float) $t->rp,
+            'harga' => (float) $t->qty > 0 ? (float) $t->rp / (float) $t->qty : 0,
+        ]]);
     }
 
     /**
@@ -221,73 +262,31 @@ class LaporanClosingController extends Controller
                 'kode_perkiraan' => $grup->first()->kode_perkiraan,
                 'nama' => $grup->first()->nama,
                 'total' => (float) $grup->sum('total'),
+                'jumlah' => $grup->count(),
             ])
             ->filter(fn ($row) => round($row->total) != 0)
             ->sortBy('kode_perkiraan')
             ->values();
     }
 
-    /**
-     * Piutang per orang (hanya nota status unpaid di lokasi).
-     * Sisa = saldo awal + penjualan dalam rentang - pelunasan dalam rentang.
-     */
-    private function piutangPerOrang(string $lokasi, string $tgl1, string $tgl2): Collection
+    /** Isi nota ayam untuk modal di closing (tanpa layout, tanpa tombol edit/kembali). */
+    public function notaAyam(Request $request): View
     {
-        $notas = DB::table('invoice_telur as i')
+        $data = $request->validate(['no_nota' => ['required', 'string', 'max:30']]);
+        $items = DB::table('invoice_ayam as i')
             ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
-            ->where('i.void', 'T')->whereIn('i.lokasi', $this->kodeLokasi($lokasi))->where('i.status', 'unpaid')
-            ->where('i.tgl', '<=', $tgl2)
-            ->groupBy('i.no_nota', 'i.id_customer')
-            ->get([
-                'i.no_nota',
-                DB::raw('MAX(i.tgl) as tgl'),
-                DB::raw('MAX(i.id_customer) as id_customer'),
-                DB::raw('MAX(COALESCE(c.nm_customer, i.customer)) as customer'),
-                DB::raw('SUM(i.total_rp) as ttl_rp'),
-            ]);
+            ->where('i.no_nota', $data['no_nota'])
+            ->get(['i.no_nota', 'i.tgl', 'i.lokasi', 'i.status', 'i.admin', 'i.qty', 'i.h_satuan', DB::raw('COALESCE(c.nm_customer, i.customer) as nm_customer')]);
+        abort_if($items->isEmpty(), 404);
 
-        $bayar = DB::table('bayar_telur')
-            ->whereIn('no_nota', $notas->pluck('no_nota'))
-            ->where('tgl', '<=', $tgl2)
-            ->groupBy('no_nota', 'tgl')
-            ->get(['no_nota', 'tgl', DB::raw('SUM(debit - kredit) as dibayar')])
-            ->groupBy('no_nota');
-
-        return $notas->groupBy(fn ($n) => (string) ($n->id_customer ?? $n->customer))
-            ->map(function ($grup) use ($bayar, $tgl1) {
-                $awal = $penjualan = $pelunasan = 0.0;
-                foreach ($grup as $nota) {
-                    $bayarNota = $bayar->get($nota->no_nota, collect());
-                    $bayarSebelum = (float) $bayarNota->where('tgl', '<', $tgl1)->sum('dibayar');
-                    $bayarRentang = (float) $bayarNota->where('tgl', '>=', $tgl1)->sum('dibayar');
-
-                    if ($nota->tgl < $tgl1) {
-                        $awal += (float) $nota->ttl_rp - $bayarSebelum;
-                    } else {
-                        $penjualan += (float) $nota->ttl_rp;
-                    }
-                    $pelunasan += $bayarRentang;
-                }
-
-                return (object) [
-                    'id_customer' => $grup->first()->id_customer,
-                    'customer' => $grup->first()->customer,
-                    'awal' => $awal,
-                    'penjualan' => $penjualan,
-                    'pelunasan' => $pelunasan,
-                    'sisa' => $awal + $penjualan - $pelunasan,
-                ];
-            })
-            ->filter(fn ($row) => round($row->sisa) != 0 || round($row->penjualan) != 0 || round($row->pelunasan) != 0)
-            ->sortByDesc('sisa')
-            ->values();
+        return view('laporan.closing_nota_ayam', ['nota' => $items->first(), 'items' => $items]);
     }
 
     /** Rincian nota di balik sebuah angka closing, untuk pertanggungjawaban. */
     public function detail(Request $request): View
     {
         $data = $request->validate([
-            'jenis' => ['required', 'in:bills,item,akun,orang,nota'],
+            'jenis' => ['required', 'in:bills,item,akun,nota,umum,ayam,lunaslain'],
             'nota' => ['nullable', 'string', 'max:30'],
             'status' => ['nullable', 'in:paid,unpaid'],
             'id' => ['nullable', 'integer'],
@@ -304,8 +303,10 @@ class LaporanClosingController extends Controller
         $kolom2 = [];
         $baris = collect();
         $baris2 = collect();
-        // No nota jadi link ke rincian nota.
-        $linkNota = fn (string $no) => ['text' => $no, 'url' => route('laporan.closing.detail', ['jenis' => 'nota', 'nota' => $no, 'lokasi' => $lokasi, 'tgl1' => $tgl1, 'tgl2' => $tgl2])];
+        // Nomor nota jadi link ke halaman nota aslinya (sama seperti HPP: BJM modal, MTD halaman terima).
+        $linkTelur = fn (string $no, string $lok) => ['text' => $no, 'tipe' => 'telur', 'nota' => $no, 'lokasi' => $lok];
+        $linkUmum = fn (string $no) => ['text' => $no, 'tipe' => 'umum', 'nota' => $no];
+        $linkAyam = fn (string $no) => ['text' => $no, 'tipe' => 'ayam', 'nota' => $no];
 
         switch ($data['jenis']) {
             case 'bills':
@@ -313,7 +314,7 @@ class LaporanClosingController extends Controller
                 $kolom = ['No nota', 'Lokasi', 'Tanggal', 'Customer', 'Tipe', 'Status', 'Total Rp'];
                 $baris = $this->bills($lokasi, $tgl1, $tgl2)
                     ->when(isset($data['status']), fn ($c) => $c->where('status', $data['status']))
-                    ->map(fn ($b) => [$linkNota($b->no_nota), $b->lokasi === 'alpa' ? 'BJM' : 'MTD', $b->tgl, $b->customer, $b->tipe, $b->status === 'paid' ? 'Lunas' : 'Piutang', (float) $b->ttl_rp]);
+                    ->map(fn ($b) => [$linkTelur($b->no_nota, $b->lokasi), $b->lokasi === 'alpa' ? 'BJM' : 'MTD', $b->tgl, $b->customer, $b->tipe, $b->status === 'paid' ? 'Lunas' : 'Piutang', (float) $b->ttl_rp]);
                 break;
 
             case 'item':
@@ -324,7 +325,7 @@ class LaporanClosingController extends Controller
                     ->where('i.id_produk', $data['id'])
                     ->orderBy('i.tgl')->orderBy('i.no_nota')
                     ->get(['i.no_nota', 'i.lokasi', 'i.tgl', DB::raw('COALESCE(c.nm_customer, i.customer) as customer'), 'i.tipe', 'i.pcs', 'i.kg_jual', 'i.rp_satuan', 'i.total_rp'])
-                    ->map(fn ($r) => [$linkNota($r->no_nota), $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, $r->customer, $r->tipe, (float) $r->pcs, (float) $r->kg_jual, (float) $r->rp_satuan, (float) $r->total_rp]);
+                    ->map(fn ($r) => [$linkTelur($r->no_nota, $r->lokasi), $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, $r->customer, $r->tipe, (float) $r->pcs, (float) $r->kg_jual, (float) $r->rp_satuan, (float) $r->total_rp]);
                 break;
 
             case 'akun':
@@ -332,7 +333,7 @@ class LaporanClosingController extends Controller
                 $kolom = ['No nota', 'Lokasi', 'Tanggal', 'Keterangan', 'Total Rp'];
                 $baris = $this->uangMasukRows($lokasi, $tgl1, $tgl2)
                     ->where('kode_perkiraan', $data['kode'])
-                    ->map(fn ($r) => [$linkNota($r->nota), $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, $r->jenis, $r->total]);
+                    ->map(fn ($r) => [$linkTelur($r->nota, $r->lokasi), $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, $r->jenis, $r->total]);
                 break;
 
             case 'nota':
@@ -360,24 +361,37 @@ class LaporanClosingController extends Controller
                 $baris2 = $bayarMenu->concat($bayarPl)->sortBy(fn ($r) => $r[0])->values();
                 break;
 
-            case 'orang':
-                $nama = $data['customer'] ?? '-';
-                $judul = 'Piutang ' . $nama;
-                $kolom = ['No nota', 'Lokasi', 'Tgl nota', 'Total nota Rp', 'Dibayar s.d. akhir Rp', 'Sisa Rp'];
-                $notas = DB::table('invoice_telur as i')
+            case 'umum':
+                $judul = 'Penjualan umum ' . (DB::table('tb_produk')->where('id_produk', $data['id'] ?? 0)->value('nm_produk') ?? '-');
+                $kolom = ['No nota', 'Lokasi', 'Tanggal', 'Customer', 'Qty', 'Harga satuan', 'Total Rp'];
+                $baris = DB::table('penjualan_agl as a')
+                    ->leftJoin('customer as c', 'c.id_customer', '=', 'a.id_customer')
+                    ->where('a.void', 'T')->whereIn('a.lokasi', $this->kodeLokasi($lokasi))
+                    ->whereBetween('a.tgl', [$tgl1, $tgl2])->where('a.id_produk', $data['id'] ?? 0)
+                    ->orderBy('a.tgl')->orderBy('a.urutan')
+                    ->get(['a.urutan', 'a.lokasi', 'a.tgl', DB::raw("COALESCE(c.nm_customer, '-') as customer"), 'a.qty', 'a.rp_satuan', 'a.total_rp'])
+                    ->map(fn ($r) => [$linkUmum($r->urutan), $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, $r->customer, (float) $r->qty, (float) $r->rp_satuan, (float) $r->total_rp]);
+                break;
+
+            case 'lunaslain':
+                $judul = 'Penjualan lunas, bayar tanggal lain';
+                $kolom = ['No nota', 'Lokasi', 'Tanggal nota', 'Customer', 'Masuk hari ini Rp', 'Total nota Rp'];
+                $masuk = $this->uangMasukRows($lokasi, $tgl1, $tgl2)->groupBy('nota')->map(fn ($g) => (float) $g->sum('total'));
+                $baris = $this->bills($lokasi, $tgl1, $tgl2)->where('status', 'paid')
+                    ->map(fn ($b) => [$linkTelur($b->no_nota, $b->lokasi), $b->lokasi === 'alpa' ? 'BJM' : 'MTD', $b->tgl, $b->customer, (float) ($masuk[$b->no_nota] ?? 0), (float) $b->ttl_rp])
+                    ->filter(fn ($r) => round($r[4]) < round($r[5]))
+                    ->values();
+                break;
+
+            case 'ayam':
+                $judul = 'Penjualan ayam';
+                $kolom = ['No nota', 'Lokasi', 'Tanggal', 'Customer', 'Qty', 'Harga satuan', 'Total Rp'];
+                $baris = DB::table('invoice_ayam as i')
                     ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
-                    ->where('i.void', 'T')->whereIn('i.lokasi', $this->kodeLokasi($lokasi))->where('i.status', 'unpaid')
-                    ->where('i.tgl', '<=', $tgl2)
-                    ->when(isset($data['id']), fn ($q) => $q->where('i.id_customer', $data['id']), fn ($q) => $q->whereRaw('COALESCE(c.nm_customer, i.customer) = ?', [$nama]))
-                    ->groupBy('i.no_nota', 'i.lokasi', 'i.tgl')
-                    ->orderBy('i.tgl')
-                    ->get(['i.no_nota', 'i.lokasi', 'i.tgl', DB::raw('SUM(i.total_rp) as ttl_rp')]);
-                $bayar = DB::table('bayar_telur')->whereIn('no_nota', $notas->pluck('no_nota'))->where('tgl', '<=', $tgl2)
-                    ->groupBy('no_nota')->select('no_nota', DB::raw('SUM(debit - kredit) as dibayar'))->pluck('dibayar', 'no_nota');
-                $baris = $notas->map(function ($n) use ($bayar, $linkNota) {
-                    $dibayar = (float) ($bayar[$n->no_nota] ?? 0);
-                    return [$linkNota($n->no_nota), $n->lokasi === 'alpa' ? 'BJM' : 'MTD', $n->tgl, (float) $n->ttl_rp, $dibayar, (float) $n->ttl_rp - $dibayar];
-                });
+                    ->whereIn('i.lokasi', $this->kodeLokasi($lokasi))->whereBetween('i.tgl', [$tgl1, $tgl2])
+                    ->orderBy('i.tgl')->orderBy('i.no_nota')
+                    ->get(['i.no_nota', 'i.lokasi', 'i.tgl', DB::raw('COALESCE(c.nm_customer, i.customer) as customer'), 'i.qty', 'i.h_satuan'])
+                    ->map(fn ($r) => [$linkAyam($r->no_nota), $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, $r->customer, (float) $r->qty, (float) $r->h_satuan, (float) $r->qty * (float) $r->h_satuan]);
                 break;
         }
 

@@ -13,28 +13,37 @@
         <style>
             .month-filter { padding: 16px; border: 1px solid #dce4f2; border-radius: 12px; background: #f7f9fd; }
 
-            /* Laporan utama: lebar penuh, huruf besar, enak dibaca dan di-screenshot */
-            .closing-report { background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 4px 18px rgba(20,40,80,.08); font-family: 'Segoe UI', Arial, sans-serif; color: #2b3a4f; font-size: 17px; }
-            .closing-head { padding: 28px 32px; background: linear-gradient(135deg, #3c8d7a, #5aa796); color: #fff; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
-            .closing-head .brand { font-size: 13px; letter-spacing: 2px; opacity: .85; text-transform: uppercase; }
-            .closing-head h2 { margin: 4px 0 0; font-size: 30px; font-weight: 700; }
-            .closing-head .tgl { font-size: 18px; font-weight: 600; }
-            .closing-kpi { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; padding: 22px 32px; background: #f6f9f8; }
-            .closing-kpi div { padding: 16px 18px; border-radius: 12px; background: #fff; border: 1px solid #e3ebe9; }
-            .closing-kpi small { display: block; font-size: 12px; color: #6f7f8f; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
-            .closing-kpi strong { display: block; margin-top: 6px; font-size: 22px; font-weight: 700; color: #2f5d57; font-variant-numeric: tabular-nums; }
-            .closing-kpi div.utama { background: #3c8d7a; border-color: #3c8d7a; }
-            .closing-kpi div.utama small { color: #dcefe9; }
+            /* Laporan utama: gaya rapi seperti Rincian penjualan / Pembayaran diterima (resto) */
+            .closing-report { background: #f5f7fa; border: 1px solid #e5e9ef; border-radius: 16px; overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; color: #1f2937; font-size: 14px; }
+            .closing-head { padding: 18px 22px; background: #fff; border-bottom: 1px solid #e5e9ef; }
+            .closing-head .tgl { font-size: 16px; font-weight: 600; color: #111827; }
+            .closing-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; padding: 16px 22px; background: #fff; border-bottom: 1px solid #e5e9ef; }
+            .closing-kpi div { padding: 12px 14px; border-radius: 12px; background: #fff; border: 1px solid #e5e9ef; }
+            .closing-kpi small { display: block; font-size: 11px; color: #6b7280; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; }
+            .closing-kpi strong { display: block; margin-top: 6px; font-size: 18px; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; }
+            .closing-kpi div.utama { background: #2f7d6d; border-color: #2f7d6d; }
+            .closing-kpi .sub { display: block; margin-top: 4px; font-size: 11px; color: #6b7280; font-weight: 400; }
+            .closing-kpi div.utama small { color: #d1ebe4; }
             .closing-kpi div.utama strong { color: #fff; }
-            .closing-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 28px; padding: 28px 32px; }
-            .closing-sec h4 { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: #3c8d7a; text-transform: uppercase; letter-spacing: .6px; border-bottom: 2px solid #e6efec; padding-bottom: 8px; }
-            .closing-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid #eef2f1; }
-            .closing-row .nama { font-weight: 600; font-size: 17px; }
-            .closing-row .sub { display: block; margin-top: 3px; font-size: 13px; color: #7d8a99; font-weight: 400; }
-            .closing-row .nilai { font-weight: 600; font-size: 17px; white-space: nowrap; font-variant-numeric: tabular-nums; color: #2b3a4f; }
-            .closing-row.total { border-bottom: 0; border-top: 2px solid #3c8d7a; margin-top: 6px; padding-top: 14px; }
-            .closing-row.total .nilai { color: #2f5d57; font-size: 20px; font-weight: 700; }
-            .closing-kosong { color: #8a97a8; font-style: italic; padding: 10px 0; }
+            .closing-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 22px 22px; align-items: start; }
+            .closing-sec { background: #fff; border: 1px solid #e5e9ef; border-radius: 12px; padding: 16px 18px; }
+            .closing-sec h4.band { margin: -16px -18px 6px; padding: 10px 18px; border-bottom: 0; border-radius: 12px 12px 0 0; }
+            .closing-sec h4.telur { background: #e6f2ee; color: #2f6f60; }
+            .closing-sec h4.umum { background: #e8eefb; color: #2f4f9e; }
+            .closing-sec h4.ayam { background: #fbf1e1; color: #8a5a12; }
+            .closing-sec h4 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 4px; font-size: 14px; font-weight: 700; color: #111827; padding-bottom: 8px; border-bottom: 1px solid #e5e9ef; }
+            .closing-sec h4 .cap { font-size: 12px; font-weight: 400; color: #9ca3af; }
+            .closing-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid #f1f3f6; }
+            .closing-row:last-child { border-bottom: 0; }
+            .closing-row .nama { font-weight: 500; font-size: 14px; color: #111827; }
+            .closing-row .sub { display: block; margin-top: 2px; font-size: 12px; color: #6b7280; font-weight: 400; }
+            .closing-row .nilai { font-weight: 500; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; color: #111827; }
+            .closing-row.total { border-bottom: 0; border-top: 1px solid #d1d5db; margin-top: 6px; padding-top: 12px; }
+            .closing-row.total .nama, .closing-row.total .nilai { font-weight: 500; font-size: 15px; color: #111827; }
+            .closing-row.total.besar { border-top: 2px solid #111827; }
+            .closing-row.total.besar .nama, .closing-row.total.besar .nilai { font-weight: 600; font-size: 17px; }
+            .closing-kosong { color: #9ca3af; padding: 10px 0; font-size: 13px; }
+            .closing-piutang { margin-top: 14px; border: 1px dashed #d6dbe3; border-radius: 12px; padding: 4px 16px; background: #fff; }
             @media (max-width: 991px) {
                 .closing-kpi { grid-template-columns: repeat(2, 1fr); }
                 .closing-grid { grid-template-columns: 1fr; }
@@ -82,38 +91,31 @@
             <div class="closing-kpi">
                 <div class="utama">
                     <small>Total penjualan</small>
+                    <strong>Rp {{ number_format($ringkasan['total_semua'], 0, ',', '.') }}</strong>
+                </div>
+                <div>
+                    <small>Telur</small>
                     <strong><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills']) }}">Rp {{ number_format($ringkasan['total'], 0, ',', '.') }}</a></strong>
-                </div>
-                @if($lokasi === 'gabungan')
-                <div>
-                    <small>Total BJM</small>
-                    <strong>Rp {{ number_format($ringkasan['total_bjm'], 0, ',', '.') }}</strong>
+                    @if($lokasi === 'gabungan')
+                        <span class="sub">BJM Rp {{ number_format($ringkasan['total_bjm'], 0, ',', '.') }} · MTD Rp {{ number_format($ringkasan['total_mtd'], 0, ',', '.') }}</span>
+                    @endif
                 </div>
                 <div>
-                    <small>Total MTD</small>
-                    <strong>Rp {{ number_format($ringkasan['total_mtd'], 0, ',', '.') }}</strong>
+                    <small>Umum</small>
+                    <strong>Rp {{ number_format($ringkasan['total_umum'], 0, ',', '.') }}</strong>
                 </div>
-                @endif
                 <div>
-                    <small>Jumlah bill</small>
+                    <small>Ayam</small>
+                    <strong>Rp {{ number_format($ringkasan['total_ayam'], 0, ',', '.') }}</strong>
+                </div>
+                <div>
+                    <small>Invoice telur</small>
                     <strong><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills']) }}">{{ $ringkasan['jumlah_bill'] }}</a></strong>
-                </div>
-                <div>
-                    <small>Rata-rata / bill</small>
-                    <strong>Rp {{ number_format($ringkasan['rata_per_bill'], 0, ',', '.') }}</strong>
-                </div>
-                <div>
-                    <small>Lunas langsung</small>
-                    <strong><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills', 'status' => 'paid']) }}">Rp {{ number_format($ringkasan['lunas'], 0, ',', '.') }}</a></strong>
-                </div>
-                <div>
-                    <small>Piutang baru</small>
-                    <strong><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills', 'status' => 'unpaid']) }}">Rp {{ number_format($ringkasan['piutang_baru'], 0, ',', '.') }}</a></strong>
                 </div>
             </div>
             <div class="closing-grid">
                 <div class="closing-sec">
-                    <h4>Per jenis telur</h4>
+                    <h4 class="band telur">Penjualan telur</h4>
                     @forelse($items as $row)
                         <div class="closing-row">
                             <div>
@@ -135,46 +137,168 @@
                             <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'item', 'id' => $row->id_produk_telur]) }}">Rp {{ number_format($row->rp, 0, ',', '.') }}</a></span>
                         </div>
                     @empty
-                        <div class="closing-kosong">Tidak ada penjualan pada tanggal ini.</div>
+                        <div class="closing-kosong">Tidak ada penjualan telur pada tanggal ini.</div>
                     @endforelse
                     <div class="closing-row total">
-                        <span class="nama">Total</span>
+                        <span class="nama">Total telur</span>
                         <span class="nilai">Rp {{ number_format($ringkasan['total'], 0, ',', '.') }}</span>
                     </div>
 
-                    <div class="closing-sec" style="margin-top: 28px;">
-                        <h4>Uang masuk bank</h4>
-                        @forelse($pelunasanAkun as $row)
+                    @if($umum->isNotEmpty())
+                        <h4 class="band umum" style="margin-top: 18px;">Penjualan umum</h4>
+                        @foreach($umum as $row)
                             <div class="closing-row">
-                                <span class="nama">{{ $row->kode_perkiraan }} {{ $row->nama }}</span>
-                                <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'akun', 'kode' => $row->kode_perkiraan]) }}">Rp {{ number_format($row->total, 0, ',', '.') }}</a></span>
+                                <div>
+                                    <span class="nama">{{ $row->nama }}</span>
+                                    <span class="sub">{{ number_format($row->qty, 0, ',', '.') }} · Rp {{ number_format($row->harga, 0, ',', '.') }}/satuan</span>
+                                </div>
+                                <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'umum', 'id' => $row->id_produk]) }}">Rp {{ number_format($row->rp, 0, ',', '.') }}</a></span>
                             </div>
-                        @empty
-                            <div class="closing-kosong">Belum ada uang masuk tercatat.</div>
-                        @endforelse
+                        @endforeach
+                        <div class="closing-row total">
+                            <span class="nama">Total umum</span>
+                            <span class="nilai">Rp {{ number_format($ringkasan['total_umum'], 0, ',', '.') }}</span>
+                        </div>
+                    @endif
+
+                    @if($ayam->isNotEmpty())
+                        <h4 class="band ayam" style="margin-top: 18px;">Penjualan ayam</h4>
+                        @foreach($ayam as $row)
+                            <div class="closing-row">
+                                <div>
+                                    <span class="nama">{{ $row->nama }}</span>
+                                    <span class="sub">{{ number_format($row->qty, 0, ',', '.') }} · Rp {{ number_format($row->harga, 0, ',', '.') }}/satuan</span>
+                                </div>
+                                <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'ayam']) }}">Rp {{ number_format($row->rp, 0, ',', '.') }}</a></span>
+                            </div>
+                        @endforeach
+                        <div class="closing-row total">
+                            <span class="nama">Total ayam</span>
+                            <span class="nilai">Rp {{ number_format($ringkasan['total_ayam'], 0, ',', '.') }}</span>
+                        </div>
+                    @endif
+
+                    <div class="closing-row total besar">
+                        <span class="nama">Total keseluruhan</span>
+                        <span class="nilai">Rp {{ number_format($ringkasan['total_semua'], 0, ',', '.') }}</span>
                     </div>
                 </div>
 
-                <div class="closing-sec">
-                    <h4>Piutang per orang (sampai tanggal akhir)</h4>
-                    @forelse($piutangOrang as $row)
-                        <div class="closing-row">
-                            <div>
-                                <span class="nama">{{ $row->customer }}</span>
-                                <span class="sub">Awal Rp {{ number_format($row->awal, 0, ',', '.') }} · Penjualan Rp {{ number_format($row->penjualan, 0, ',', '.') }} · Lunas Rp {{ number_format($row->pelunasan, 0, ',', '.') }}</span>
+                <div>
+                    <div class="closing-sec">
+                        <h4>Uang masuk hari ini</h4>
+                        @forelse($pelunasanAkun as $row)
+                            <div class="closing-row">
+                                <div>
+                                    <span class="nama">{{ $row->nama }}</span>
+                                    <span class="sub">{{ $row->jumlah }}× pembayaran</span>
+                                </div>
+                                <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'akun', 'kode' => $row->kode_perkiraan]) }}">Rp {{ number_format($row->total, 0, ',', '.') }}</a></span>
                             </div>
-                            <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'orang', 'id' => $row->id_customer, 'customer' => $row->customer]) }}">Rp {{ number_format($row->sisa, 0, ',', '.') }}</a></span>
+                        @empty
+                            <div class="closing-kosong">Belum ada uang masuk.</div>
+                        @endforelse
+                        <div class="closing-row total">
+                            <span class="nama">Total uang masuk</span>
+                            <span class="nilai">Rp {{ number_format($ringkasan['pelunasan'], 0, ',', '.') }}</span>
                         </div>
-                    @empty
-                        <div class="closing-kosong">Tidak ada piutang.</div>
-                    @endforelse
-                    <div class="closing-row total">
-                        <span class="nama">Total piutang</span>
-                        <span class="nilai">Rp {{ number_format($ringkasan['piutang_akhir'], 0, ',', '.') }}</span>
+                    </div>
+
+                    <div class="closing-sec" style="margin-top: 16px;">
+                        <h4>Penjualan belum masuk uang</h4>
+                        <div class="closing-row">
+                            <span class="nama">Lunas, bayar tanggal lain</span>
+                            <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'lunaslain']) }}">Rp {{ number_format($ringkasan['lunas_tanggal_lain'], 0, ',', '.') }}</a></span>
+                        </div>
+                        <div class="closing-row">
+                            <span class="nama">Piutang baru</span>
+                            <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills', 'status' => 'unpaid']) }}">Rp {{ number_format($ringkasan['piutang_baru'], 0, ',', '.') }}</a></span>
+                        </div>
+                        <div class="closing-row total besar">
+                            <span class="nama">Total penjualan</span>
+                            <span class="nilai">Rp {{ number_format($ringkasan['total_semua'], 0, ',', '.') }}</span>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
+
+        {{-- Gambar laporan: salin untuk di-paste ke WA, atau unduh PNG --}}
+        <div class="btn-group mb-4">
+            <button type="button" class="btn btn-success btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="fas fa-image me-1"></i> Gambar laporan</button>
+            <ul class="dropdown-menu">
+                <li><button type="button" class="dropdown-item" id="btnSalinGambar"><i class="fas fa-copy me-2"></i>Salin gambar</button></li>
+                <li><button type="button" class="dropdown-item" id="btnUnduhGambar"><i class="fas fa-download me-2"></i>Unduh PNG</button></li>
+            </ul>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+        <script>
+            (function () {
+                const namaFile = 'closing-{{ $tgl1 }}-{{ $lokasi }}.png';
+
+                function unduh(blob) {
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = namaFile;
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+                }
+
+                // Clipboard modern (HTTPS/localhost), lalu cara lama: pilih gambar lalu copy.
+                async function salin(blob, dataUrl) {
+                    if (navigator.clipboard && window.ClipboardItem) {
+                        try {
+                            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+                            return true;
+                        } catch (e) { /* lanjut ke cara lama */ }
+                    }
+                    const box = document.createElement('div');
+                    box.contentEditable = true;
+                    box.style.cssText = 'position:fixed;left:-9999px;top:0';
+                    const img = new Image();
+                    img.src = dataUrl;
+                    await img.decode();
+                    box.appendChild(img);
+                    document.body.appendChild(box);
+                    const range = document.createRange();
+                    range.selectNodeContents(box);
+                    const sel = window.getSelection();
+                    sel.removeAllRanges();
+                    sel.addRange(range);
+                    const ok = document.execCommand('copy');
+                    sel.removeAllRanges();
+                    document.body.removeChild(box);
+                    return ok;
+                }
+
+                async function buatGambar() {
+                    const canvas = await html2canvas(document.querySelector('.closing-report'), { scale: 2, backgroundColor: '#f5f7fa' });
+                    return {
+                        dataUrl: canvas.toDataURL('image/png'),
+                        blob: await new Promise(r => canvas.toBlob(r, 'image/png')),
+                    };
+                }
+
+                document.getElementById('btnSalinGambar').addEventListener('click', async function () {
+                    try {
+                        const g = await buatGambar();
+                        alert(await salin(g.blob, g.dataUrl)
+                            ? 'Gambar tersalin. Tinggal Ctrl+V di chat WA.'
+                            : 'Browser ini tidak bisa menyalin gambar. Pakai Unduh PNG.');
+                    } catch (e) {
+                        alert('Gagal membuat gambar: ' + e.message);
+                    }
+                });
+
+                document.getElementById('btnUnduhGambar').addEventListener('click', async function () {
+                    try {
+                        unduh((await buatGambar()).blob);
+                    } catch (e) {
+                        alert('Gagal membuat gambar: ' + e.message);
+                    }
+                });
+            })();
+        </script>
 
     </x-slot>
 </x-theme.app>

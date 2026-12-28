@@ -39,7 +39,14 @@
                                 @endphp
                                 <td class="{{ $isAngka ? 'amount' : '' }}">
                                     @if(is_array($cell))
-                                        <a href="{{ $cell['url'] }}" target="_blank" class="fw-bold">{{ $cell['text'] }}</a>
+                                        @php
+                                            $urlNota = match ($cell['tipe']) {
+                                                'telur' => route('detail_invoice_telur', ['no_nota' => $cell['nota']]),
+                                                'umum' => route('dashboard_kandang.detail', ['urutan' => $cell['nota']]),
+                                                default => route('laporan.closing.nota-ayam', ['no_nota' => $cell['nota']]),
+                                            };
+                                        @endphp
+                                        <button type="button" class="btn btn-link p-0 fw-bold btn-nota" data-url="{{ $urlNota }}" data-mode="html" data-bs-toggle="modal" data-bs-target="#modalNota">{{ $cell['text'] }}</button>
                                     @elseif($isAngka)
                                         {{ number_format((float) $cell, 0, ',', '.') }}
                                     @else
@@ -87,5 +94,31 @@
                 </table>
             </div>
         @endif
+    <div class="modal fade" id="modalNota" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Detail nota</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body" id="isiNota"></div>
+            </div>
+        </div>
+    </div>
     </x-slot>
+    @section('scripts')
+        <script>
+            $(document).on('click', '.btn-nota', function () {
+                const url = $(this).data('url');
+                if ($(this).data('mode') === 'iframe') {
+                    $('#isiNota').html('<iframe src="' + url + '" style="width:100%;height:75vh;border:0"></iframe>');
+                    return;
+                }
+                $('#isiNota').html('Memuat...');
+                $.get(url)
+                    .done(function (html) { $('#isiNota').html(html); })
+                    .fail(function () { $('#isiNota').html('Gagal memuat detail nota.'); });
+            });
+        </script>
+    @endsection
 </x-theme.app>
