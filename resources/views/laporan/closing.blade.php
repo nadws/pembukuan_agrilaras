@@ -195,7 +195,7 @@
                             <div class="closing-kosong">Belum ada uang masuk.</div>
                         @endforelse
                         <div class="closing-row total">
-                            <span class="nama">Total uang masuk <i class="fas fa-circle-info text-muted" data-bs-toggle="tooltip" data-bs-placement="top" title="Semua pembayaran yang masuk di tanggal yang dipilih, termasuk pelunasan nota lama."></i></span>
+                            <span class="nama">Total uang masuk <i class="fas fa-info-circle text-muted" data-bs-toggle="tooltip" data-bs-placement="top" title="Semua pembayaran yang masuk di tanggal yang dipilih, termasuk pelunasan nota lama."></i></span>
                             <span class="nilai">Rp {{ number_format($ringkasan['pelunasan'], 0, ',', '.') }}</span>
                         </div>
                     </div>
@@ -203,7 +203,7 @@
                     <div class="closing-sec" style="margin-top: 16px;">
                         <h4>Penjualan belum masuk uang</h4>
                         <div class="closing-row">
-                            <span class="nama">Lunas, bayar tanggal lain <i class="fas fa-circle-info text-muted" data-bs-toggle="tooltip" data-bs-placement="top" title="Nota lunas, tapi uangnya masuk di tanggal lain. Negatif = uang masuk hari ini berasal dari nota tanggal sebelumnya, jadi daftar detail bisa kosong. Klik angka untuk rincian."></i></span>
+                            <span class="nama">Lunas, bayar tanggal lain <i class="fas fa-info-circle text-muted" data-bs-toggle="tooltip" data-bs-placement="top" title="Nota lunas, tapi uangnya masuk di tanggal lain. Negatif = uang masuk hari ini berasal dari nota tanggal sebelumnya, jadi daftar detail bisa kosong. Klik angka untuk rincian."></i></span>
                             <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'lunaslain']) }}">Rp {{ number_format($ringkasan['lunas_tanggal_lain'], 0, ',', '.') }}</a></span>
                         </div>
                         <div class="closing-row">
