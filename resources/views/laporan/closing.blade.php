@@ -108,10 +108,6 @@
                     <small>Ayam</small>
                     <strong>Rp {{ number_format($ringkasan['total_ayam'], 0, ',', '.') }}</strong>
                 </div>
-                <div>
-                    <small>Invoice telur</small>
-                    <strong><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills']) }}">{{ $ringkasan['jumlah_bill'] }}</a></strong>
-                </div>
             </div>
             <div class="closing-grid">
                 <div class="closing-sec">
