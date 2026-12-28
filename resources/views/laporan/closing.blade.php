@@ -76,11 +76,7 @@
         {{-- Laporan utama: satu halaman penuh, untuk screenshot --}}
         <div class="closing-report mb-4">
             <div class="closing-head">
-                <div>
-                    <div class="brand">CV Agri Laras</div>
-                    <h2>Laporan Closing {{ $lokasiOptions[$lokasi] }}</h2>
-                </div>
-                <div class="tgl">{{ $tglLabel }}</div>
+                <div class="tgl">{{ $tglLabel }} · {{ $lokasiOptions[$lokasi] }}</div>
             </div>
 
             <div class="closing-grid">
