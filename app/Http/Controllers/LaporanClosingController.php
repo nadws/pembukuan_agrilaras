@@ -15,7 +15,7 @@ use Illuminate\View\View;
  */
 class LaporanClosingController extends Controller
 {
-    private const LOKASI = ['alpa' => 'BJM', 'mtd' => 'MTD', 'gabungan' => 'Gabungan'];
+    private const LOKASI = ['gabungan' => 'Gabungan', 'mtd' => 'MTD', 'alpa' => 'BJM'];
 
     /** Ceplok (id_produk 7) dijual per bungkus isi 10 pcs. */
     private const CEPLOK_ID = 7;
@@ -38,7 +38,7 @@ class LaporanClosingController extends Controller
         $hari = now()->toDateString();
         $tgl1 = $data['tgl1'] ?? $hari;
         $tgl2 = $data['tgl2'] ?? $hari;
-        $lokasi = $data['lokasi'] ?? 'alpa';
+        $lokasi = $data['lokasi'] ?? 'gabungan';
 
         $bills = $this->bills($lokasi, $tgl1, $tgl2);
         $items = $this->items($lokasi, $tgl1, $tgl2);
