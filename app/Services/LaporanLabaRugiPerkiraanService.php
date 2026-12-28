@@ -30,6 +30,8 @@ class LaporanLabaRugiPerkiraanService
             ->where('aktif', true)
             ->orderBy('kode_perkiraan')
             ->get()
+            // Data akun bisa tersimpan huruf kecil (mis. 'exps'); samakan supaya cocok dengan pembanding di bawah.
+            ->map(function ($akun) { $akun->tipe_akun = strtoupper((string) $akun->tipe_akun); return $akun; })
             ->keyBy('id_akun_perkiraan');
 
         DB::table('budget_laba_rugi')
