@@ -152,22 +152,30 @@ class LaporanClosingController extends Controller
      */
     private function uangMasukRows(string $lokasi, string $tgl1, string $tgl2): Collection
     {
-        $notas = DB::table('invoice_telur')->where('void', 'T')->whereIn('lokasi', $this->kodeLokasi($lokasi))->pluck('lokasi', 'no_nota');
+        $kode = $this->kodeLokasi($lokasi);
+        // Nota lokasi ini sebagai EXISTS per baris, bukan daftar seluruh nota (lebih cepat).
+        $notaLokasi = fn ($q, string $kolomNota) => $q->whereExists(fn ($e) => $e->selectRaw('1')->from('invoice_telur as i')
+            ->whereColumn('i.no_nota', $kolomNota)->where('i.void', 'T')->whereIn('i.lokasi', $kode));
 
-        $bayarTelur = DB::table('bayar_telur as b')
-            ->join('jurnal_perkiraan as j', 'j.nomor_transaksi', '=', 'b.no_nota_piutang')
+        // Dua langkah: pembayaran dalam rentang dulu (sedikit), baru jurnal-nya (hindari join tabel jurnal besar).
+        $bayar = $notaLokasi(DB::table('bayar_telur as b')->whereBetween('b.tgl', [$tgl1, $tgl2]), 'b.no_nota')
+            ->get(['b.no_nota', 'b.tgl', 'b.no_nota_piutang']);
+        $jurnalBayar = DB::table('jurnal_perkiraan as j')
             ->join('akun_perkiraan as a', 'a.id_akun_perkiraan', '=', 'j.id_akun_perkiraan')
             ->join('impor_jurnal_perkiraan as ij', 'ij.id_impor_jurnal_perkiraan', '=', 'j.id_impor_jurnal_perkiraan')
             ->where('j.tipe_transaksi', 'Pelunasan Piutang Telur')->where('a.tipe_akun', 'BANK')->where('ij.status', 'aktif')
-            ->whereBetween('b.tgl', [$tgl1, $tgl2])->whereIn('b.no_nota', $notas->keys())
-            ->get(['b.no_nota as nota', 'b.tgl as tgl', 'a.kode_perkiraan', 'a.nama', DB::raw('(j.debit - j.kredit) as total')])
-            ->map(fn ($r) => (object) ['nota' => $r->nota, 'tgl' => $r->tgl, 'kode_perkiraan' => $r->kode_perkiraan, 'nama' => $r->nama, 'total' => (float) $r->total, 'jenis' => 'Pelunasan piutang']);
+            ->whereIn('j.nomor_transaksi', $bayar->pluck('no_nota_piutang')->filter())
+            ->get(['j.nomor_transaksi', 'a.kode_perkiraan', 'a.nama', DB::raw('(j.debit - j.kredit) as total')])
+            ->groupBy('nomor_transaksi');
+        $bayarTelur = $bayar->flatMap(fn ($b) => ($jurnalBayar[$b->no_nota_piutang] ?? collect())->map(fn ($j) => (object) [
+            'nota' => $b->no_nota, 'tgl' => $b->tgl, 'kode_perkiraan' => $j->kode_perkiraan, 'nama' => $j->nama, 'total' => (float) $j->total, 'jenis' => 'Pelunasan piutang',
+        ]))->values();
 
-        $saatJual = DB::table('jurnal_perkiraan as j')
+        $saatJual = $notaLokasi(DB::table('jurnal_perkiraan as j')
             ->join('akun_perkiraan as a', 'a.id_akun_perkiraan', '=', 'j.id_akun_perkiraan')
             ->join('impor_jurnal_perkiraan as ij', 'ij.id_impor_jurnal_perkiraan', '=', 'j.id_impor_jurnal_perkiraan')
             ->where('j.tipe_transaksi', 'Penjualan Telur')->where('a.tipe_akun', 'BANK')->where('ij.status', 'aktif')
-            ->whereBetween('j.tanggal', [$tgl1, $tgl2])->whereIn('j.nomor_transaksi', $notas->keys())
+            ->whereBetween('j.tanggal', [$tgl1, $tgl2]), 'j.nomor_transaksi')
             ->get(['j.nomor_transaksi as nota', 'j.tanggal as tgl', 'a.kode_perkiraan', 'a.nama', DB::raw('(j.debit - j.kredit) as total')])
             ->map(fn ($r) => (object) ['nota' => $r->nota, 'tgl' => $r->tgl, 'kode_perkiraan' => $r->kode_perkiraan, 'nama' => $r->nama, 'total' => (float) $r->total, 'jenis' => 'Uang diterima saat jual']);
 
@@ -185,12 +193,19 @@ class LaporanClosingController extends Controller
             ->where('j.deskripsi', 'like', 'Pelunasan piutang %')
             ->get(['j.nomor_transaksi', 'j.deskripsi'])
             ->mapWithKeys(fn ($r) => [$r->nomor_transaksi => trim(substr($r->deskripsi, strlen('Pelunasan piutang ')))]);
-        $pl = $plBank->filter(fn ($r) => $notas->has($notaPl[$r->nomor_transaksi] ?? ''))
+        $notaPlLokasi = DB::table('invoice_telur')->where('void', 'T')->whereIn('lokasi', $kode)
+            ->whereIn('no_nota', $notaPl->values())->distinct()->pluck('no_nota')->flip();
+        $pl = $plBank->filter(fn ($r) => $notaPlLokasi->has($notaPl[$r->nomor_transaksi] ?? ''))
             ->map(fn ($r) => (object) ['nota' => $notaPl[$r->nomor_transaksi], 'tgl' => $r->tanggal, 'kode_perkiraan' => $r->kode_perkiraan, 'nama' => $r->nama, 'total' => (float) $r->total, 'jenis' => 'Pelunasan piutang (penerimaan)']);
 
+        // Lokasi per nota hanya untuk nota yang muncul di hasil ini.
+        $lokasiNota = DB::table('invoice_telur')->where('void', 'T')
+            ->whereIn('no_nota', $bayarTelur->pluck('nota')->merge($saatJual->pluck('nota'))->merge($pl->pluck('nota'))->unique())
+            ->distinct()->pluck('lokasi', 'no_nota');
+
         return $bayarTelur->concat($saatJual)->concat($pl)
-            ->map(function ($r) use ($notas) {
-                $r->lokasi = $notas[$r->nota] ?? '';
+            ->map(function ($r) use ($lokasiNota) {
+                $r->lokasi = $lokasiNota[$r->nota] ?? '';
 
                 return $r;
             })
@@ -272,7 +287,8 @@ class LaporanClosingController extends Controller
     public function detail(Request $request): View
     {
         $data = $request->validate([
-            'jenis' => ['required', 'in:bills,item,akun,orang'],
+            'jenis' => ['required', 'in:bills,item,akun,orang,nota'],
+            'nota' => ['nullable', 'string', 'max:30'],
             'status' => ['nullable', 'in:paid,unpaid'],
             'id' => ['nullable', 'integer'],
             'kode' => ['nullable', 'string', 'max:30'],
@@ -285,7 +301,11 @@ class LaporanClosingController extends Controller
         $tgl1 = $data['tgl1'];
         $tgl2 = $data['tgl2'];
         $kolom = [];
+        $kolom2 = [];
         $baris = collect();
+        $baris2 = collect();
+        // No nota jadi link ke rincian nota.
+        $linkNota = fn (string $no) => ['text' => $no, 'url' => route('laporan.closing.detail', ['jenis' => 'nota', 'nota' => $no, 'lokasi' => $lokasi, 'tgl1' => $tgl1, 'tgl2' => $tgl2])];
 
         switch ($data['jenis']) {
             case 'bills':
@@ -293,7 +313,7 @@ class LaporanClosingController extends Controller
                 $kolom = ['No nota', 'Lokasi', 'Tanggal', 'Customer', 'Tipe', 'Status', 'Total Rp'];
                 $baris = $this->bills($lokasi, $tgl1, $tgl2)
                     ->when(isset($data['status']), fn ($c) => $c->where('status', $data['status']))
-                    ->map(fn ($b) => [$b->no_nota, $b->lokasi === 'alpa' ? 'BJM' : 'MTD', $b->tgl, $b->customer, $b->tipe, $b->status === 'paid' ? 'Lunas' : 'Piutang', (float) $b->ttl_rp]);
+                    ->map(fn ($b) => [$linkNota($b->no_nota), $b->lokasi === 'alpa' ? 'BJM' : 'MTD', $b->tgl, $b->customer, $b->tipe, $b->status === 'paid' ? 'Lunas' : 'Piutang', (float) $b->ttl_rp]);
                 break;
 
             case 'item':
@@ -304,7 +324,7 @@ class LaporanClosingController extends Controller
                     ->where('i.id_produk', $data['id'])
                     ->orderBy('i.tgl')->orderBy('i.no_nota')
                     ->get(['i.no_nota', 'i.lokasi', 'i.tgl', DB::raw('COALESCE(c.nm_customer, i.customer) as customer'), 'i.tipe', 'i.pcs', 'i.kg_jual', 'i.rp_satuan', 'i.total_rp'])
-                    ->map(fn ($r) => [$r->no_nota, $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, $r->customer, $r->tipe, (float) $r->pcs, (float) $r->kg_jual, (float) $r->rp_satuan, (float) $r->total_rp]);
+                    ->map(fn ($r) => [$linkNota($r->no_nota), $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, $r->customer, $r->tipe, (float) $r->pcs, (float) $r->kg_jual, (float) $r->rp_satuan, (float) $r->total_rp]);
                 break;
 
             case 'akun':
@@ -312,7 +332,32 @@ class LaporanClosingController extends Controller
                 $kolom = ['No nota', 'Lokasi', 'Tanggal', 'Keterangan', 'Total Rp'];
                 $baris = $this->uangMasukRows($lokasi, $tgl1, $tgl2)
                     ->where('kode_perkiraan', $data['kode'])
-                    ->map(fn ($r) => [$r->nota, $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, $r->jenis, $r->total]);
+                    ->map(fn ($r) => [$linkNota($r->nota), $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, $r->jenis, $r->total]);
+                break;
+
+            case 'nota':
+                $judul = 'Rincian nota ' . ($data['nota'] ?? '-');
+                $kolom = ['Jenis telur', 'Tipe', 'Pcs', 'Kg jual', 'Harga satuan', 'Total Rp'];
+                $baris = DB::table('invoice_telur as i')
+                    ->leftJoin('telur_produk as p', 'p.id_produk_telur', '=', 'i.id_produk')
+                    ->where('i.void', 'T')->where('i.no_nota', $data['nota'])
+                    ->orderBy('i.id_invoice_telur')
+                    ->get(['p.nm_telur', 'i.tipe', 'i.pcs', 'i.kg_jual', 'i.rp_satuan', 'i.total_rp'])
+                    ->map(fn ($r) => [$r->nm_telur, $r->tipe, (float) $r->pcs, (float) $r->kg_jual, (float) $r->rp_satuan, (float) $r->total_rp]);
+                $kolom2 = ['Tanggal bayar', 'No transaksi', 'Debit Rp', 'Kredit Rp'];
+                $bayarMenu = DB::table('bayar_telur')->where('no_nota', $data['nota'])
+                    ->get(['tgl', 'no_nota_piutang', 'debit', 'kredit'])
+                    ->map(fn ($r) => [$r->tgl, $r->no_nota_piutang ?? '-', (float) $r->debit, (float) $r->kredit]);
+                // Pelunasan lewat penerimaan (PL-TELUR): nomor jurnal AREC-nya berisi "Pelunasan piutang <nota>".
+                $bayarPl = DB::table('jurnal_perkiraan as bank')
+                    ->join('akun_perkiraan as ab', 'ab.id_akun_perkiraan', '=', 'bank.id_akun_perkiraan')
+                    ->join('jurnal_perkiraan as arec', 'arec.nomor_transaksi', '=', 'bank.nomor_transaksi')
+                    ->join('akun_perkiraan as aa', 'aa.id_akun_perkiraan', '=', 'arec.id_akun_perkiraan')
+                    ->where('bank.tipe_transaksi', 'Pelunasan Piutang Telur')->where('ab.tipe_akun', 'BANK')
+                    ->where('aa.tipe_akun', 'AREC')->where('arec.deskripsi', 'Pelunasan piutang ' . $data['nota'])
+                    ->get(['bank.tanggal', 'bank.nomor_transaksi', 'bank.debit', 'bank.kredit'])
+                    ->map(fn ($r) => [$r->tanggal, $r->nomor_transaksi, (float) $r->debit, (float) $r->kredit]);
+                $baris2 = $bayarMenu->concat($bayarPl)->sortBy(fn ($r) => $r[0])->values();
                 break;
 
             case 'orang':
@@ -329,9 +374,9 @@ class LaporanClosingController extends Controller
                     ->get(['i.no_nota', 'i.lokasi', 'i.tgl', DB::raw('SUM(i.total_rp) as ttl_rp')]);
                 $bayar = DB::table('bayar_telur')->whereIn('no_nota', $notas->pluck('no_nota'))->where('tgl', '<=', $tgl2)
                     ->groupBy('no_nota')->select('no_nota', DB::raw('SUM(debit - kredit) as dibayar'))->pluck('dibayar', 'no_nota');
-                $baris = $notas->map(function ($n) use ($bayar) {
+                $baris = $notas->map(function ($n) use ($bayar, $linkNota) {
                     $dibayar = (float) ($bayar[$n->no_nota] ?? 0);
-                    return [$n->no_nota, $n->lokasi === 'alpa' ? 'BJM' : 'MTD', $n->tgl, (float) $n->ttl_rp, $dibayar, (float) $n->ttl_rp - $dibayar];
+                    return [$linkNota($n->no_nota), $n->lokasi === 'alpa' ? 'BJM' : 'MTD', $n->tgl, (float) $n->ttl_rp, $dibayar, (float) $n->ttl_rp - $dibayar];
                 });
                 break;
         }
@@ -341,6 +386,8 @@ class LaporanClosingController extends Controller
             'judul' => $judul,
             'kolom' => $kolom,
             'baris' => $baris,
+            'kolom2' => $kolom2,
+            'baris2' => $baris2,
             'lokasi' => $lokasi,
             'tgl1' => $tgl1,
             'tgl2' => $tgl2,

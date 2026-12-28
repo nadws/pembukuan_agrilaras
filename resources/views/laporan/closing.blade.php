@@ -79,6 +79,38 @@
                 <div class="tgl">{{ $tglLabel }} · {{ $lokasiOptions[$lokasi] }}</div>
             </div>
 
+            <div class="closing-kpi">
+                <div class="utama">
+                    <small>Total penjualan</small>
+                    <strong><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills']) }}">Rp {{ number_format($ringkasan['total'], 0, ',', '.') }}</a></strong>
+                </div>
+                @if($lokasi === 'gabungan')
+                <div>
+                    <small>Total BJM</small>
+                    <strong>Rp {{ number_format($ringkasan['total_bjm'], 0, ',', '.') }}</strong>
+                </div>
+                <div>
+                    <small>Total MTD</small>
+                    <strong>Rp {{ number_format($ringkasan['total_mtd'], 0, ',', '.') }}</strong>
+                </div>
+                @endif
+                <div>
+                    <small>Jumlah bill</small>
+                    <strong><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills']) }}">{{ $ringkasan['jumlah_bill'] }}</a></strong>
+                </div>
+                <div>
+                    <small>Rata-rata / bill</small>
+                    <strong>Rp {{ number_format($ringkasan['rata_per_bill'], 0, ',', '.') }}</strong>
+                </div>
+                <div>
+                    <small>Lunas langsung</small>
+                    <strong><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills', 'status' => 'paid']) }}">Rp {{ number_format($ringkasan['lunas'], 0, ',', '.') }}</a></strong>
+                </div>
+                <div>
+                    <small>Piutang baru</small>
+                    <strong><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills', 'status' => 'unpaid']) }}">Rp {{ number_format($ringkasan['piutang_baru'], 0, ',', '.') }}</a></strong>
+                </div>
+            </div>
             <div class="closing-grid">
                 <div class="closing-sec">
                     <h4>Per jenis telur</h4>
@@ -142,73 +174,7 @@
                     </div>
                 </div>
             </div>
-            <div class="closing-kpi">
-                <div class="utama">
-                    <small>Total penjualan</small>
-                    <strong><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills']) }}">Rp {{ number_format($ringkasan['total'], 0, ',', '.') }}</a></strong>
-                </div>
-                @if($lokasi === 'gabungan')
-                <div>
-                    <small>Total BJM</small>
-                    <strong>Rp {{ number_format($ringkasan['total_bjm'], 0, ',', '.') }}</strong>
-                </div>
-                <div>
-                    <small>Total MTD</small>
-                    <strong>Rp {{ number_format($ringkasan['total_mtd'], 0, ',', '.') }}</strong>
-                </div>
-                @endif
-                <div>
-                    <small>Jumlah bill</small>
-                    <strong><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills']) }}">{{ $ringkasan['jumlah_bill'] }}</a></strong>
-                </div>
-                <div>
-                    <small>Rata-rata / bill</small>
-                    <strong>Rp {{ number_format($ringkasan['rata_per_bill'], 0, ',', '.') }}</strong>
-                </div>
-                <div>
-                    <small>Lunas langsung</small>
-                    <strong><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills', 'status' => 'paid']) }}">Rp {{ number_format($ringkasan['lunas'], 0, ',', '.') }}</a></strong>
-                </div>
-                <div>
-                    <small>Piutang baru</small>
-                    <strong><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills', 'status' => 'unpaid']) }}">Rp {{ number_format($ringkasan['piutang_baru'], 0, ',', '.') }}</a></strong>
-                </div>
-            </div>
         </div>
 
-        {{-- Daftar bill --}}
-        <h5 class="fw-bold mb-3">Daftar bill</h5>
-        <div class="table-responsive">
-            <table class="table table-bordered table-sm bill-table">
-                <thead>
-                    <tr>
-                        <th>No nota</th>
-                        <th>Lokasi</th>
-                        <th>Tanggal</th>
-                        <th>Customer</th>
-                        <th>Tipe</th>
-                        <th>Status</th>
-                        <th>Cek</th>
-                        <th class="amount">Total Rp</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($bills as $row)
-                        <tr>
-                            <td>{{ $row->no_nota }}</td>
-                            <td>{{ $row->lokasi === 'alpa' ? 'BJM' : 'MTD' }}</td>
-                            <td>{{ $row->tgl }}</td>
-                            <td>{{ $row->customer }}</td>
-                            <td>{{ $row->tipe }}</td>
-                            <td>{{ $row->status === 'paid' ? 'Lunas' : 'Piutang' }}</td>
-                            <td>{{ $row->cek === 'Y' ? 'Sudah' : 'Belum' }}</td>
-                            <td class="amount">Rp {{ number_format($row->ttl_rp, 0, ',', '.') }}</td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="8" class="text-center text-muted">Tidak ada bill pada rentang ini.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
     </x-slot>
 </x-theme.app>

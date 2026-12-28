@@ -38,7 +38,9 @@
                                     $isAngka = is_numeric($cell) && ! in_array($kolom[$i] ?? '', ['No nota', 'No nota / transaksi', 'Lokasi', 'Tanggal', 'Tgl nota', 'Customer', 'Tipe', 'Status', 'Keterangan']);
                                 @endphp
                                 <td class="{{ $isAngka ? 'amount' : '' }}">
-                                    @if($isAngka)
+                                    @if(is_array($cell))
+                                        <a href="{{ $cell['url'] }}" target="_blank" class="fw-bold">{{ $cell['text'] }}</a>
+                                    @elseif($isAngka)
                                         {{ number_format((float) $cell, 0, ',', '.') }}
                                     @else
                                         {{ $cell }}
@@ -60,5 +62,30 @@
                 @endif
             </table>
         </div>
+
+        @if($baris2->isNotEmpty())
+            <h5 class="fw-bold mt-4 mb-2">Riwayat pembayaran nota ini</h5>
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm detail-table">
+                    <thead>
+                        <tr>
+                            @foreach($kolom2 as $k)
+                                <th class="{{ str_contains($k, 'Rp') ? 'amount' : '' }}">{{ $k }}</th>
+                            @endforeach
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($baris2 as $r)
+                            <tr>
+                                <td>{{ $r[0] }}</td>
+                                <td>{{ $r[1] }}</td>
+                                <td class="amount">{{ number_format($r[2], 0, ',', '.') }}</td>
+                                <td class="amount">{{ number_format($r[3], 0, ',', '.') }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </x-slot>
 </x-theme.app>
