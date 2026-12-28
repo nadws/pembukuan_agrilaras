@@ -195,7 +195,7 @@
                             <div class="closing-kosong">Belum ada uang masuk.</div>
                         @endforelse
                         <div class="closing-row total">
-                            <span class="nama">Total uang masuk</span>
+                            <span class="nama">Total uang masuk <i class="fas fa-circle-info text-muted" data-bs-toggle="tooltip" data-bs-placement="top" title="Semua pembayaran yang masuk di tanggal yang dipilih, termasuk pelunasan nota lama."></i></span>
                             <span class="nilai">Rp {{ number_format($ringkasan['pelunasan'], 0, ',', '.') }}</span>
                         </div>
                     </div>
@@ -203,7 +203,7 @@
                     <div class="closing-sec" style="margin-top: 16px;">
                         <h4>Penjualan belum masuk uang</h4>
                         <div class="closing-row">
-                            <span class="nama">Lunas, bayar tanggal lain</span>
+                            <span class="nama">Lunas, bayar tanggal lain <i class="fas fa-circle-info text-muted" data-bs-toggle="tooltip" data-bs-placement="top" title="Nota lunas, tapi uangnya masuk di tanggal lain. Negatif = uang masuk hari ini berasal dari nota tanggal sebelumnya, jadi daftar detail bisa kosong. Klik angka untuk rincian."></i></span>
                             <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'lunaslain']) }}">Rp {{ number_format($ringkasan['lunas_tanggal_lain'], 0, ',', '.') }}</a></span>
                         </div>
                         <div class="closing-row">
@@ -229,8 +229,11 @@
         </div>
         <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
         <script>
+            if (window.bootstrap) {
+                document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el) => new bootstrap.Tooltip(el));
+            }
             (function () {
-                const namaFile = 'closing-{{ $tgl1 }}-{{ $lokasi }}.png';
+                const namaFile ='closing-{{ $tgl1 }}-{{ $lokasi }}.png';
 
                 function unduh(blob) {
                     const a = document.createElement('a');
