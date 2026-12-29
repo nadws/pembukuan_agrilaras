@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\HargaPakanService;
 use App\Services\KartuStokPakanService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -71,45 +72,22 @@ class GudangPersediaanController extends Controller
 
     public function pakan(Request $request, KartuStokPakanService $service)
     {
-        $pakan = $service->daftar();
+        $request->validate(['tanggal' => ['nullable', 'date']]);
+        $tanggal = Carbon::parse($request->input('tanggal') ?: 'today')->format('Y-m-d');
+        $kategoriList = DB::table('tb_produk_perencanaan')->whereNotNull('kategori')->distinct()->pluck('kategori')
+            ->sortBy(fn ($k) => $k === 'pakan' ? '' : $k)->values();
+        $kategori = $kategoriList->contains($request->input('kategori')) ? $request->input('kategori') : 'pakan';
+        // Baris qty 0 disembunyikan.
+        $pakan = $service->daftar($tanggal, $kategori)->filter(fn ($item) => round($item->stok_gr, 2) != 0 || $item->belum_gr != 0)->values();
 
         return view('gudang_persediaan.pakan', [
-            'title' => 'Stok Pakan',
+            'title' => 'Kartu Stok',
+            'tanggal' => $tanggal,
+            'kategori' => $kategori,
+            'kategoriList' => $kategoriList,
             'pakan' => $pakan,
-            'rekon' => $this->rekonPakan($pakan),
-            'satuan' => $this->satuanTampilan($request),
+            'satuan' => $kategori === 'pakan' ? $this->satuanTampilan($request) : 'gr',
         ]);
-    }
-
-    /** Jembatan saldo 110403 di neraca dengan stok pakan yang punya qty. Hanya baca data. */
-    private function rekonPakan(Collection $pakan): object
-    {
-        $perTipe = DB::table('jurnal_perkiraan as j')
-            ->join('impor_jurnal_perkiraan as i', 'i.id_impor_jurnal_perkiraan', '=', 'j.id_impor_jurnal_perkiraan')
-            ->join('akun_perkiraan as a', 'a.id_akun_perkiraan', '=', 'j.id_akun_perkiraan')
-            ->where('a.kode_perkiraan', '110403')
-            ->where('i.status', 'aktif')
-            ->whereDate('j.tanggal', '<=', now()->toDateString())
-            ->groupBy('i.sumber_data', 'j.tipe_transaksi')
-            ->selectRaw('i.sumber_data, j.tipe_transaksi, SUM(j.debit) as debit, SUM(j.kredit) as kredit, SUM(j.debit) - SUM(j.kredit) as saldo')
-            ->orderBy('i.sumber_data')
-            ->orderByDesc('saldo')
-            ->get();
-
-        $neraca = round((float) $perTipe->sum('saldo'), 2);
-        [$qtyKosong, $adaQty] = $pakan->partition(fn ($item) => round($item->stok_gr, 2) == 0);
-        $stok = round((float) $adaQty->sum('stok_rp'), 2);
-        $sisaKosong = round((float) $qtyKosong->sum('stok_rp'), 2);
-        $belum = round((float) $pakan->sum('belum_rp'), 2);
-
-        return (object) [
-            'neraca' => $neraca,
-            'stok' => $stok,
-            'sisaKosong' => $sisaKosong,
-            'belum' => $belum,
-            'selisih' => round($neraca - $stok - $sisaKosong - $belum, 2),
-            'perTipe' => $perTipe,
-        ];
     }
 
     public function jurnalPakan(string $nomor)
@@ -181,7 +159,7 @@ class GudangPersediaanController extends Controller
 
     public function kartuPakan(Request $request, KartuStokPakanService $service, int $idPakan)
     {
-        $pakan = DB::table('tb_produk_perencanaan')->where('id_produk', $idPakan)->where('kategori', 'pakan')->first();
+        $pakan = DB::table('tb_produk_perencanaan')->where('id_produk', $idPakan)->first();
         abort_unless($pakan, 404);
 
         try {
@@ -215,7 +193,7 @@ class GudangPersediaanController extends Controller
             'baris' => $baris,
             'akhir' => $baris->last() ?? $awal,
             'belumDatang' => $service->belumDatang($idPakan),
-            'satuan' => $this->satuanTampilan($request),
+            'satuan' => $pakan->kategori === 'pakan' ? $this->satuanTampilan($request) : 'gr',
         ]);
     }
 
@@ -529,7 +507,13 @@ class GudangPersediaanController extends Controller
             }
         }
 
-        $opnameId = DB::transaction(function () use ($validated) {
+        $hargaPakan = app(HargaPakanService::class);
+        $idPakan = DB::table('tb_produk_perencanaan')->where('kategori', 'pakan')->whereIn('id_produk', $validated['produk'])->pluck('id_produk')->all();
+        if ($idPakan) {
+            $hargaPakan->pastikanTerbuka($validated['tanggal']);
+        }
+
+        $opnameId = DB::transaction(function () use ($validated, $hargaPakan, $idPakan) {
             $now = now();
             $temporaryNumber = 'TMP-' . str()->uuid();
             $opnameId = DB::table('gudang_opname_perencanaan')->insertGetId([
@@ -565,7 +549,11 @@ class GudangPersediaanController extends Controller
                     }
                     return $nilai;
                 });
-                $hargaSatuan = $stokSistem > 0 ? max(0, $nilaiSistem / $stokSistem) : $this->historicalUnitCost($idProduk, $validated['tanggal']);
+                if (in_array((int) $idProduk, $idPakan, true)) {
+                    $hargaSatuan = $hargaPakan->harga((int) $idProduk, $validated['tanggal']);
+                } else {
+                    $hargaSatuan = $stokSistem > 0 ? max(0, $nilaiSistem / $stokSistem) : $this->historicalUnitCost($idProduk, $validated['tanggal']);
+                }
                 $stokFisik = round((float) $validated['stok_fisik'][$idProduk], 4);
                 $selisih = round($stokFisik - $stokSistem, 4);
                 $nilaiSelisih = round(abs($selisih) * $hargaSatuan, 2);

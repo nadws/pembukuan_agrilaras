@@ -4,7 +4,7 @@
             $rp = fn ($nilai) => number_format(round($nilai), 0, ',', '.');
             $gr = fn ($nilai) => \App\Services\KartuStokPakanService::angka((float) $nilai, $satuan);
             $isi = fn ($nilai) => (float) $nilai != 0 ? $gr($nilai) : '-';
-            $labelSatuan = ['gr' => 'Gr', 'kg' => 'Kg', 'sak' => 'Sak'][$satuan];
+            $labelSatuan = $pakan->kategori === 'pakan' ? ['gr' => 'Gr', 'kg' => 'Kg', 'sak' => 'Sak'][$satuan] : 'Qty';
             $label = ['masuk' => 'Masuk', 'dipakai' => 'Dipakai', 'opname' => 'Opname / koreksi'];
             $parameter = fn ($tambahan = []) => array_merge(['tgl1' => $tgl1, 'tgl2' => $tgl2, 'satuan' => $satuan], $tambahan);
         @endphp
@@ -14,7 +14,7 @@
                     <h4 class="mb-1">{{ $pakan->nm_produk }}</h4>
                     <p class="text-muted small mb-0">Klik baris "Dipakai" untuk melihat kandang dan nomor jurnal.</p>
                 </div>
-                <a href="{{ route('gudang-persediaan.pakan', ['satuan' => $satuan]) }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-arrow-left me-1"></i> Kembali</a>
+                <a href="{{ route('gudang-persediaan.pakan', ['satuan' => $satuan, 'kategori' => $pakan->kategori]) }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-arrow-left me-1"></i> Kembali</a>
             </div>
 
             <form method="GET" class="row g-2 align-items-end mb-3">
@@ -30,12 +30,14 @@
                 <div class="col-md-auto"><button class="btn btn-primary">Tampilkan</button></div>
             </form>
 
+            @if ($pakan->kategori === 'pakan')
             <div class="btn-group btn-group-sm mb-3" role="group" aria-label="Satuan">
                 @foreach (['gr' => 'Gr', 'kg' => 'Kg', 'sak' => 'Sak'] as $kode => $nama)
                     <a href="{{ request()->fullUrlWithQuery(['satuan' => $kode]) }}"
                         class="btn {{ $satuan === $kode ? 'btn-primary' : 'btn-outline-primary' }}">{{ $nama }}</a>
                 @endforeach
             </div>
+            @endif
 
             @if ($belumDatang->isNotEmpty())
                 <div class="alert alert-light border">
@@ -66,7 +68,7 @@
                             <th class="text-end">Debit</th>
                             <th class="text-end">Kredit</th>
                             <th class="text-end">Saldo</th>
-                            <th class="text-end">Saldo / Sak</th>
+                            @if ($pakan->kategori === 'pakan')<th class="text-end">Saldo / Sak</th>@endif
                         </tr>
                     </thead>
                     <tbody>
@@ -79,7 +81,7 @@
                             <td></td>
                             <td></td>
                             <td class="text-end">{{ $rp($awal->saldo_rp ?? 0) }}</td>
-                            <td class="text-end">{{ \App\Services\KartuStokPakanService::rpPerSak($awal->saldo_rp ?? 0, $awal->saldo_gr ?? 0) }}</td>
+                            @if ($pakan->kategori === 'pakan')<td class="text-end">{{ \App\Services\KartuStokPakanService::rpPerSak($awal->saldo_rp ?? 0, $awal->saldo_gr ?? 0) }}</td>@endif
                         </tr>
                         @forelse ($baris as $row)
                             <tr>
@@ -107,10 +109,10 @@
                                 <td class="text-end">{{ $isi($row->masuk_gr) }}</td>
                                 <td class="text-end">{{ $isi($row->keluar_gr) }}</td>
                                 <td class="text-end fw-bold">{{ $gr($row->saldo_gr) }}</td>
-                                <td class="text-end">{{ $isi($row->debit) }}</td>
-                                <td class="text-end">{{ $isi($row->kredit) }}</td>
+                                <td class="text-end">{{ (float) $row->debit != 0 ? $rp($row->debit) : "-" }}</td>
+                                <td class="text-end">{{ (float) $row->kredit != 0 ? $rp($row->kredit) : "-" }}</td>
                                 <td class="text-end fw-bold">{{ $rp($row->saldo_rp) }}</td>
-                                <td class="text-end">{{ \App\Services\KartuStokPakanService::rpPerSak($row->saldo_rp, $row->saldo_gr) }}</td>
+                                @if ($pakan->kategori === 'pakan')<td class="text-end">{{ \App\Services\KartuStokPakanService::rpPerSak($row->saldo_rp, $row->saldo_gr) }}</td>@endif
                             </tr>
                             @foreach ($row->kandang as $kandang)
                                 <tr class="collapse kandang-{{ $loop->parent->index }} table-light">
@@ -154,7 +156,7 @@
                             <td class="text-end">{{ $rp($baris->sum('debit')) }}</td>
                             <td class="text-end">{{ $rp($baris->sum('kredit')) }}</td>
                             <td class="text-end">{{ $rp($akhir->saldo_rp ?? 0) }}</td>
-                            <td class="text-end">{{ \App\Services\KartuStokPakanService::rpPerSak($akhir->saldo_rp ?? 0, $akhir->saldo_gr ?? 0) }}</td>
+                            @if ($pakan->kategori === 'pakan')<td class="text-end">{{ \App\Services\KartuStokPakanService::rpPerSak($akhir->saldo_rp ?? 0, $akhir->saldo_gr ?? 0) }}</td>@endif
                         </tr>
                     </tfoot>
                 </table>

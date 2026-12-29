@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class KartuStokPakanService
 {
@@ -37,15 +38,20 @@ class KartuStokPakanService
         return number_format(round($rp / ($gr / self::GRAM_PER_ZAK)), 0, ',', '.');
     }
 
-    public function daftar(): Collection
+    public function __construct(private HargaPakanService $harga)
     {
-        $mutasi = $this->mutasi()->groupBy('id_pakan');
-        $belumDatang = $this->belumDatang()->groupBy('id_pakan');
+    }
 
-        return DB::table('tb_produk_perencanaan')
-            ->where('kategori', 'pakan')
-            ->orderBy('nm_produk')
-            ->get(['id_produk', 'nm_produk'])
+    public function daftar(?string $sampai = null, string $kategori = 'pakan'): Collection
+    {
+        $mutasi = $this->mutasi(null, $sampai, $kategori)->groupBy('id_pakan');
+        $belumDatang = $this->belumDatang(null, $sampai)->groupBy('id_pakan');
+
+        return DB::table('tb_produk_perencanaan as p')
+            ->leftJoin('tb_satuan as su', 'su.id_satuan', '=', 'p.dosis_satuan')
+            ->where('p.kategori', $kategori)
+            ->orderBy('p.nm_produk')
+            ->get(['p.id_produk', 'p.nm_produk', 'su.nm_satuan as satuan'])
             ->map(function ($pakan) use ($mutasi, $belumDatang) {
                 $akhir = $this->hitungKartu($mutasi->get($pakan->id_produk, collect()))->last();
                 $pending = $belumDatang->get($pakan->id_produk, collect());
@@ -59,7 +65,7 @@ class KartuStokPakanService
 
                 return $pakan;
             })
-            ->filter(fn ($pakan) => round($pakan->stok_gr, 2) != 0 || round($pakan->stok_rp) != 0 || $pakan->belum_gr > 0)
+            ->filter(fn ($pakan) => round($pakan->stok_gr, 2) != 0 || round($pakan->stok_rp) != 0 || $pakan->belum_gr != 0)
             ->values();
     }
 
@@ -69,9 +75,15 @@ class KartuStokPakanService
         return $this->hitungKartu($this->mutasi($idPakan));
     }
 
-    public function belumDatang(?int $idPakan = null): Collection
+    /**
+     * Sisa faktur yang belum diterima, dinilai sama dengan jurnalnya (termasuk ongkir).
+     * Minus = barang sudah datang tetapi tanggal fakturnya sesudah $sampai, jadi belum ada di neraca.
+     */
+    public function belumDatang(?int $idPakan = null, ?string $sampai = null): Collection
     {
+        $sampai ??= '9999-12-31';
         $diterima = DB::table('stok_produk_perencanaan')
+            ->where('tgl', '<=', $sampai)
             ->select('no_nota', 'id_pakan')
             ->selectRaw('SUM(pcs) as gr')
             ->groupBy('no_nota', 'id_pakan');
@@ -82,29 +94,40 @@ class KartuStokPakanService
                 $join->on('s.no_nota', '=', 'f.no_faktur')->on('s.id_pakan', '=', 'd.pakan_id');
             })
             ->where('f.jenis_faktur', 'pakan')
+            ->where(fn ($query) => $query->where('f.tanggal_faktur', '<=', $sampai)->orWhereNotNull('s.gr'))
             ->when($idPakan, fn ($query) => $query->where('d.pakan_id', $idPakan))
             ->groupBy('f.id', 'f.no_faktur', 'f.tanggal_faktur', 'd.pakan_id', 's.gr')
             ->orderBy('f.tanggal_faktur')->orderBy('f.id')
             ->select('f.id as id_faktur', 'f.no_faktur', 'f.tanggal_faktur', 'd.pakan_id as id_pakan')
             ->selectRaw('SUM(d.qty) * ? as pesan_gr, SUM(d.subtotal) as pesan_rp, COALESCE(s.gr, 0) as terima_gr', [self::GRAM_PER_ZAK])
             ->get()
-            ->map(function ($row) {
-                $row->sisa_gr = max(0, round((float) $row->pesan_gr - (float) $row->terima_gr, 2));
-                $row->sisa_rp = $row->pesan_gr > 0 ? $row->sisa_gr * $row->pesan_rp / $row->pesan_gr : 0;
+            ->map(function ($row) use ($sampai) {
+                $sudahFaktur = $row->tanggal_faktur <= $sampai;
+                $row->sisa_gr = $sudahFaktur
+                    ? max(0, round((float) $row->pesan_gr - (float) $row->terima_gr, 2))
+                    : -round((float) $row->terima_gr, 2);
 
                 return $row;
             })
-            ->filter(fn ($row) => $row->sisa_gr > 0)
+            ->filter(fn ($row) => $row->sisa_gr != 0)
+            ->map(function ($row) {
+                $totalFaktur = (float) DB::table('faktur_pembelian_detail')->where('faktur_pembelian_id', $row->id_faktur)->sum('subtotal');
+                $rasio = $totalFaktur > 0 ? 1 + ($this->harga->biayaTambahanFaktur($row->no_faktur, $totalFaktur) ?? 0) / $totalFaktur : 1;
+                $row->sisa_rp = $row->pesan_gr > 0 ? round($row->sisa_gr * $row->pesan_rp * $rasio / $row->pesan_gr, 2) : 0;
+
+                return $row;
+            })
             ->values();
     }
 
-    private function mutasi(?int $idPakan = null): Collection
+    private function mutasi(?int $idPakan = null, ?string $sampai = null, ?string $kategori = null): Collection
     {
         return DB::table('stok_produk_perencanaan as s')
             ->join('tb_produk_perencanaan as p', 'p.id_produk', '=', 's.id_pakan')
             ->leftJoin('kandang as k', 'k.id_kandang', '=', 's.id_kandang')
-            ->where('p.kategori', 'pakan')
+            ->when($kategori, fn ($query) => $query->where('p.kategori', $kategori))
             ->when($idPakan, fn ($query) => $query->where('s.id_pakan', $idPakan))
+            ->when($sampai, fn ($query) => $query->where('s.tgl', '<=', $sampai))
             ->where(fn ($query) => $query->where('s.pcs', '<>', 0)->orWhere('s.pcs_kredit', '<>', 0))
             ->orderBy('s.id_stok_telur')
             ->get(['s.id_stok_telur', 's.id_pakan', 's.id_kandang', 'k.nm_kandang', 's.tgl', 's.pcs', 's.pcs_kredit', 's.total_rp', 's.biaya_dll', 's.no_nota', 's.h_opname']);
