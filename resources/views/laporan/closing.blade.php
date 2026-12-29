@@ -202,30 +202,65 @@
 
                     <div class="closing-sec" style="margin-top: 16px;">
                         <h4>Penjualan belum masuk uang</h4>
+@if (round($ringkasan['dibayar_lain']) != 0)
                         <div class="closing-row">
-                            <span class="nama">Lunas, bayar tanggal lain <i class="fas fa-info-circle text-muted" data-bs-toggle="tooltip" data-bs-placement="top" title="Nota lunas, tapi uangnya masuk di tanggal lain. Negatif = uang masuk hari ini berasal dari nota tanggal sebelumnya, jadi daftar detail bisa kosong. Klik angka untuk rincian."></i></span>
-                            <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'lunaslain']) }}">Rp {{ number_format($ringkasan['lunas_tanggal_lain'], 0, ',', '.') }}</a></span>
+                            <span class="nama">Dibayar tanggal lain</span>
+                            <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'lunaslain']) }}">Rp {{ number_format($ringkasan['dibayar_lain'], 0, ',', '.') }}</a></span>
                         </div>
+@endif
+
+@if (round($ringkasan['piutang_baru']) != 0)
                         <div class="closing-row">
                             <span class="nama">Piutang baru</span>
                             <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills', 'status' => 'unpaid']) }}">Rp {{ number_format($ringkasan['piutang_baru'], 0, ',', '.') }}</a></span>
                         </div>
+@endif
+
+@if (round($ringkasan['total_umum'] + $ringkasan['total_ayam']) != 0)
+                        <div class="closing-row">
+                            <span class="nama">Umum &amp; ayam <i class="fas fa-info-circle text-muted" data-bs-toggle="tooltip" data-bs-placement="top" title="Penjualan umum dan ayam dihitung di sisi ini. Pembayarannya belum dipisah per nota."></i></span>
+                            <span class="nilai">Rp {{ number_format($ringkasan['total_umum'] + $ringkasan['total_ayam'], 0, ',', '.') }}</span>
+                        </div>
+@endif
+
+@if (round($ringkasan['selisih']) != 0)
+                        <div class="closing-row">
+                            <span class="nama">Selisih kanan &amp; kiri
+                                @if (round($ringkasan['selisih']) == 0)
+                                    <span class="sub">seimbang</span>
+                                @else
+                                    <span class="sub">Bayar nota lama Rp {{ number_format($ringkasan['selisih_lama'], 0, ',', '.') }} · kelebihan bayar Rp {{ number_format($ringkasan['selisih_lebih'], 0, ',', '.') }}@if (round($ringkasan['selisih_sisa']) != 0) · belum terjelaskan Rp {{ number_format($ringkasan['selisih_sisa'], 0, ',', '.') }}@endif</span>
+                                @endif
+                            </span>
+                            <span class="nilai">
+                                @if (round($ringkasan['selisih']) == 0)
+                                    Rp 0
+                                @else
+                                    <a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'selisih']) }}">Rp {{ number_format($ringkasan['selisih'], 0, ',', '.') }}</a>
+                                @endif
+                            </span>
+                        </div>
+@endif
+
                         <div class="closing-row total besar">
                             <span class="nama">Total penjualan</span>
                             <span class="nilai">Rp {{ number_format($ringkasan['total_semua'], 0, ',', '.') }}</span>
                         </div>
+                    </div>
                     </div>
                 </div>
             </div>
         </div>
 
         {{-- Gambar laporan: salin untuk di-paste ke WA, atau unduh PNG --}}
-        <div class="btn-group mb-4">
+        <div class="d-flex justify-content-end mb-4">
+        <div class="btn-group">
             <button type="button" class="btn btn-success btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="fas fa-image me-1"></i> Gambar laporan</button>
             <ul class="dropdown-menu">
                 <li><button type="button" class="dropdown-item" id="btnSalinGambar"><i class="fas fa-copy me-2"></i>Salin gambar</button></li>
                 <li><button type="button" class="dropdown-item" id="btnUnduhGambar"><i class="fas fa-download me-2"></i>Unduh PNG</button></li>
             </ul>
+        </div>
         </div>
         <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
         <script>

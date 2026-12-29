@@ -41,7 +41,7 @@
                                     @if(is_array($cell))
                                         @php
                                             $urlNota = match ($cell['tipe']) {
-                                                'telur' => route('detail_invoice_telur', ['no_nota' => $cell['nota']]),
+                                                'telur' => route('laporan.closing.nota-telur', ['no_nota' => $cell['nota']]),
                                                 'umum' => route('dashboard_kandang.detail', ['urutan' => $cell['nota']]),
                                                 default => route('laporan.closing.nota-ayam', ['no_nota' => $cell['nota']]),
                                             };

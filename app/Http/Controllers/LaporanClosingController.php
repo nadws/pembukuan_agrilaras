@@ -57,6 +57,13 @@ class LaporanClosingController extends Controller
         $totalRp = (float) $bills->sum('ttl_rp');
         $totalUmum = (float) $umum->sum('rp');
         $totalAyam = (float) $ayam->sum('rp');
+        $rincian = $this->rincianSelisih($lokasi, $tgl1, $tgl2, $bills);
+        $piutangTelur = (float) $bills->where('status', 'unpaid')->sum('ttl_rp');
+        // Kanan (uang telur + dibayar tanggal lain + piutang) dikurangi kiri (telur). Umum & ayam sama di kedua sisi, jadi tidak ikut.
+        $selisih = $rincian['pelunasan'] + $rincian['dibayar_lain'] + $piutangTelur - $totalRp;
+        $selisihLama = (float) $rincian['lama']->sum('total');
+        $selisihLebih = (float) $rincian['lebih']->sum('selisih');
+
         $ringkasan = [
             'total' => $totalRp,
             'jumlah_bill' => $bills->count(),
@@ -69,8 +76,11 @@ class LaporanClosingController extends Controller
             'total_umum' => $totalUmum,
             'total_ayam' => $totalAyam,
             'total_semua' => $totalRp + $totalUmum + $totalAyam,
-            // Sisa penjualan yang lunas tapi uangnya masuk di tanggal lain (dihitung dari selisih agar selalu balance).
-            'lunas_tanggal_lain' => ($totalRp + $totalUmum + $totalAyam) - (float) $pelunasanAkun->sum('total') - (float) $bills->where('status', 'unpaid')->sum('ttl_rp'),
+            'dibayar_lain' => $rincian['dibayar_lain'],
+            'selisih' => $selisih,
+            'selisih_lama' => $selisihLama,
+            'selisih_lebih' => $selisihLebih,
+            'selisih_sisa' => $selisih - $selisihLama - $selisihLebih,
             'total_bjm' => (float) $bills->where('lokasi', 'alpa')->sum('ttl_rp'),
             'total_mtd' => (float) $bills->where('lokasi', 'mtd')->sum('ttl_rp'),
         ];
@@ -269,6 +279,65 @@ class LaporanClosingController extends Controller
             ->values();
     }
 
+    /**
+     * Rincian selisih kanan-kiri dari data nota & pembayaran (bukan penyeimbang):
+     * lama = bayaran nota bukan tanggal ini, lebih = nota dibayar lebih dari totalnya,
+     * dibayar_lain = sisa nota hari ini yang lunas tapi dibayar tanggal lain.
+     */
+    private function rincianSelisih(string $lokasi, string $tgl1, string $tgl2, Collection $bills): array
+    {
+        $uang = $this->uangMasukRows($lokasi, $tgl1, $tgl2);
+        $masuk = $uang->groupBy('nota')->map(fn ($g) => (float) $g->sum('total'));
+        $noBills = $bills->pluck('no_nota')->all();
+
+        $lama = $uang->reject(fn ($r) => in_array($r->nota, $noBills, true))->values();
+        $lebih = collect();
+        $dibayarLain = 0.0;
+        foreach ($bills as $b) {
+            $m = (float) ($masuk[$b->no_nota] ?? 0);
+            $t = (float) $b->ttl_rp;
+            if ($m > $t + 0.5) {
+                $lebih->push((object) ['nota' => $b->no_nota, 'lokasi' => $b->lokasi, 'tgl' => $b->tgl, 'masuk' => $m, 'total' => $t, 'selisih' => $m - $t]);
+            } elseif ($b->status === 'paid' && $m < $t - 0.5) {
+                $dibayarLain += $t - $m;
+            }
+        }
+
+        return ['lama' => $lama, 'lebih' => $lebih, 'dibayar_lain' => $dibayarLain, 'pelunasan' => (float) $uang->sum('total')];
+    }
+
+    /** Isi nota telur untuk modal di closing: produk dan riwayat bayar, tanpa script halaman lain. */
+    public function notaTelur(Request $request): View
+    {
+        $data = $request->validate(['no_nota' => ['required', 'string', 'max:30']]);
+        $items = DB::table('invoice_telur as i')
+            ->leftJoin('telur_produk as p', 'p.id_produk_telur', '=', 'i.id_produk')
+            ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
+            ->where('i.no_nota', $data['no_nota'])->where('i.void', 'T')
+            ->orderBy('i.id_invoice_telur')
+            ->get(['i.no_nota', 'i.tgl', 'i.lokasi', 'i.status', 'i.admin', 'i.pcs', 'i.kg_jual', 'i.rp_satuan', 'i.total_rp', 'p.nm_telur', DB::raw('COALESCE(c.nm_customer, i.customer) as nm_customer')]);
+        abort_if($items->isEmpty(), 404);
+
+        $bayar = DB::table('bayar_telur')->where('no_nota', $data['no_nota'])
+            ->get(['tgl', 'no_nota_piutang', 'debit', 'kredit'])
+            ->map(fn ($r) => (object) ['tgl' => $r->tgl, 'no' => $r->no_nota_piutang ?? '-', 'debit' => (float) $r->debit, 'kredit' => (float) $r->kredit]);
+        // Pelunasan lewat penerimaan (PL-TELUR): nomor jurnal AREC berisi "Pelunasan piutang <nota>".
+        $bayarPl = DB::table('jurnal_perkiraan as bank')
+            ->join('akun_perkiraan as ab', 'ab.id_akun_perkiraan', '=', 'bank.id_akun_perkiraan')
+            ->join('jurnal_perkiraan as arec', 'arec.nomor_transaksi', '=', 'bank.nomor_transaksi')
+            ->join('akun_perkiraan as aa', 'aa.id_akun_perkiraan', '=', 'arec.id_akun_perkiraan')
+            ->where('bank.tipe_transaksi', 'Pelunasan Piutang Telur')->where('ab.tipe_akun', 'BANK')
+            ->where('aa.tipe_akun', 'AREC')->where('arec.deskripsi', 'Pelunasan piutang ' . $data['no_nota'])
+            ->get(['bank.tanggal', 'bank.nomor_transaksi', 'bank.debit', 'bank.kredit'])
+            ->map(fn ($r) => (object) ['tgl' => $r->tanggal, 'no' => $r->nomor_transaksi, 'debit' => (float) $r->debit, 'kredit' => (float) $r->kredit]);
+
+        return view('laporan.closing_nota_telur', [
+            'nota' => $items->first(),
+            'items' => $items,
+            'riwayat' => $bayar->concat($bayarPl)->sortBy('tgl')->values(),
+        ]);
+    }
+
     /** Isi nota ayam untuk modal di closing (tanpa layout, tanpa tombol edit/kembali). */
     public function notaAyam(Request $request): View
     {
@@ -286,7 +355,7 @@ class LaporanClosingController extends Controller
     public function detail(Request $request): View
     {
         $data = $request->validate([
-            'jenis' => ['required', 'in:bills,item,akun,nota,umum,ayam,lunaslain'],
+            'jenis' => ['required', 'in:bills,item,akun,nota,umum,ayam,lunaslain,selisih'],
             'nota' => ['nullable', 'string', 'max:30'],
             'status' => ['nullable', 'in:paid,unpaid'],
             'id' => ['nullable', 'integer'],
@@ -371,6 +440,15 @@ class LaporanClosingController extends Controller
                     ->orderBy('a.tgl')->orderBy('a.urutan')
                     ->get(['a.urutan', 'a.lokasi', 'a.tgl', DB::raw("COALESCE(c.nm_customer, '-') as customer"), 'a.qty', 'a.rp_satuan', 'a.total_rp'])
                     ->map(fn ($r) => [$linkUmum($r->urutan), $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, $r->customer, (float) $r->qty, (float) $r->rp_satuan, (float) $r->total_rp]);
+                break;
+
+            case 'selisih':
+                $rincian = $this->rincianSelisih($lokasi, $tgl1, $tgl2, $this->bills($lokasi, $tgl1, $tgl2));
+                $judul = 'Rincian selisih kanan & kiri';
+                $kolom = ['No nota', 'Lokasi', 'Tanggal', 'Keterangan', 'Jumlah Rp'];
+                $baris = $rincian['lama']->map(fn ($r) => [$linkTelur($r->nota, $r->lokasi), $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, 'Bayar nota lama (bukan nota hari ini)', (float) $r->total])
+                    ->concat($rincian['lebih']->map(fn ($r) => [$linkTelur($r->nota, $r->lokasi), $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, 'Kelebihan bayar: dibayar Rp ' . number_format($r->masuk, 0, ',', '.') . ', total nota Rp ' . number_format($r->total, 0, ',', '.'), (float) $r->selisih]))
+                    ->values();
                 break;
 
             case 'lunaslain':
