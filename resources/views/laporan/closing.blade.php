@@ -6,7 +6,10 @@
                 <h5 class="mb-0">Laporan Closing {{ $lokasiOptions[$lokasi] }}</h5>
                 <small class="text-muted">Closing penjualan telur harian untuk owner. Default hari ini.</small>
             </div>
-            <a href="{{ route('laporan') }}" class="btn btn-outline-primary btn-sm"><i class="fas fa-arrow-left me-1"></i> Daftar Laporan</a>
+            <div class="d-flex gap-2">
+                <a href="{{ route('laporan.closing.omset', ['lokasi' => $lokasi, 'tgl1' => $tgl1, 'tgl2' => $tgl2]) }}" class="btn btn-outline-success btn-sm"><i class="fas fa-chart-line me-1"></i> Omset</a>
+                <a href="{{ route('laporan') }}" class="btn btn-outline-primary btn-sm"><i class="fas fa-arrow-left me-1"></i> Daftar Laporan</a>
+            </div>
         </div>
     </x-slot>
     <x-slot name="cardBody">
@@ -187,7 +190,6 @@
                             <div class="closing-row">
                                 <div>
                                     <span class="nama">{{ $row->nama }}</span>
-                                    <span class="sub">{{ $row->jumlah }}× pembayaran</span>
                                 </div>
                                 <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'akun', 'kode' => $row->kode_perkiraan]) }}">Rp {{ number_format($row->total, 0, ',', '.') }}</a></span>
                             </div>
@@ -266,6 +268,9 @@
                 <li><button type="button" class="dropdown-item" id="btnUnduhGambar"><i class="fas fa-download me-2"></i>Unduh PNG</button></li>
             </ul>
         </div>
+        </div>
+        <div class="px-4 mb-4">
+            @include('laporan.closing_harga')
         </div>
         <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
         <script>

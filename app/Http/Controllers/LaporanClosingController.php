@@ -93,6 +93,8 @@ class LaporanClosingController extends Controller
             ? Carbon::parse($tgl1)->translatedFormat('d F Y')
             : Carbon::parse($tgl1)->translatedFormat('d M Y') . ' s.d. ' . Carbon::parse($tgl2)->translatedFormat('d M Y');
 
+        $matriks = $this->hargaMatriks($lokasi, $tgl1, $tgl2);
+
         return view('laporan.closing', [
             'title' => 'Laporan Closing',
             'tglLabel' => $tglLabel,
@@ -106,6 +108,7 @@ class LaporanClosingController extends Controller
             'ayam' => $ayam,
             'bills' => $bills,
             'pelunasanAkun' => $pelunasanAkun,
+            'matriks' => $matriks,
         ]);
     }
 
@@ -333,6 +336,108 @@ class LaporanClosingController extends Controller
         return ['lama' => $lama, 'lebih' => $lebih, 'dibayar_lain' => $dibayarLain, 'pelunasan' => (float) $uang->sum('total')];
     }
 
+    /** Harga satuan per jenis & lokasi (matriks omset), termasuk kolom bungkus ceplok. Dipakai halaman omset dan closing. */
+    private function hargaMatriks(string $lokasi, string $tgl1, string $tgl2, ?int $pelanggan = null): Collection
+    {
+        $harga = $this->notaQuery($lokasi, $tgl1, $tgl2)
+            ->join('telur_produk as p', 'p.id_produk_telur', '=', 'i.id_produk')
+            ->when($pelanggan, fn ($q) => $q->where('i.id_customer', $pelanggan))
+            ->groupBy('p.id_produk_telur', 'p.nm_telur', 'i.lokasi', 'i.tipe', 'i.rp_satuan')
+            ->orderBy('p.nm_telur')->orderBy('i.tipe')->orderBy('i.lokasi')
+            ->get(['p.id_produk_telur', 'p.nm_telur', 'i.lokasi', 'i.tipe', 'i.rp_satuan',
+                DB::raw('COUNT(DISTINCT i.no_nota) as nota'), DB::raw('SUM(i.pcs) as pcs'),
+                DB::raw('SUM(i.kg_jual) as kg'), DB::raw('SUM(i.total_rp) as rp')]);
+        foreach ($harga as $r) {
+            $r->lok = $r->lokasi;
+        }
+        // Ceplok dijual per pcs juga per bungkus (10 pcs): tambah kolom bungkus dari data pcs.
+        $bungkus = $harga->filter(fn ($r) => $r->id_produk_telur == self::CEPLOK_ID && $r->tipe === 'pcs')->map(function ($r) {
+            $b = clone $r;
+            $b->tipe = 'bungkus';
+            $b->rp_satuan = (float) $r->rp_satuan * self::PCS_PER_BUNGKUS;
+            $b->pcs = (float) $r->pcs / self::PCS_PER_BUNGKUS;
+            $b->kg = 0;
+
+            return $b;
+        });
+        $harga = $harga->concat($bungkus)->values();
+        // Harga beda di dalam produk+tipe (lintas nota/lokasi) ditandai supaya mudah dicek.
+        $bedaHarga = $harga->groupBy(fn ($r) => $r->nm_telur . '|' . $r->tipe)
+            ->filter(fn ($g) => $g->pluck('rp_satuan')->map(fn ($v) => round((float) $v))->unique()->count() > 1)
+            ->keys()->flip();
+        foreach ($harga as $r) {
+            $r->beda = $bedaHarga->has($r->nm_telur . '|' . $r->tipe);
+        }
+
+        return $harga->groupBy(fn ($r) => $r->nm_telur . '|' . $r->tipe)->map(function ($g) {
+            $qty = fn ($r) => $r->tipe === 'kg' ? (float) $r->kg : (float) $r->pcs;
+
+            return (object) [
+                'nama' => $g->first()->nm_telur,
+                'tipe' => $g->first()->tipe,
+                'lokasi' => ['alpa' => $g->where('lok', 'alpa')->values(), 'mtd' => $g->where('lok', 'mtd')->values()],
+                // Baris Rp 0 (gratis/koreksi) tidak ikut rata-rata.
+                'rata' => ($q = $g->where('rp_satuan', '>', 0)->sum($qty)) > 0 ? (float) $g->where('rp_satuan', '>', 0)->sum('rp') / $q : 0,
+            ];
+        })
+        // Urut: jenis telur tetap, lalu satuan (pcs, bungkus, kg) berdampingan per jenis.
+        ->sortBy(fn ($m) => sprintf('%02d%d', array_search($m->nama, ['Ceplok', 'Coklat', 'Coklat Muda', 'Pecah', 'Tipis'], true) === false ? 99 : array_search($m->nama, ['Ceplok', 'Coklat', 'Coklat Muda', 'Pecah', 'Tipis'], true), ['pcs' => 0, 'bungkus' => 1, 'kg' => 2][$m->tipe]))
+        ->values();
+    }
+
+    /** Halaman omset: harga satuan per lokasi (cek harga aneh) dan kas/bank per hari. */
+    public function omset(Request $request): View
+    {
+        $data = $request->validate([
+            'tgl1' => ['nullable', 'date_format:Y-m-d'],
+            'tgl2' => ['nullable', 'date_format:Y-m-d'],
+            'lokasi' => ['nullable', 'in:gabungan,alpa,mtd'],
+            'pelanggan' => ['nullable', 'integer'],
+        ]);
+        $hari = now()->toDateString();
+        $tgl1 = $data['tgl1'] ?? $hari;
+        $tgl2 = $data['tgl2'] ?? $hari;
+        $lokasi = $data['lokasi'] ?? 'gabungan';
+
+        $pelanggan = $data['pelanggan'] ?? null;
+        $matriks = $this->hargaMatriks($lokasi, $tgl1, $tgl2, $pelanggan);
+
+        $items = $this->items($lokasi, $tgl1, $tgl2);
+        $umum = $this->umumItems($lokasi, $tgl1, $tgl2);
+        $ayam = $this->ayamItems($lokasi, $tgl1, $tgl2);
+        $bills = $this->bills($lokasi, $tgl1, $tgl2);
+        $rincian = $this->rincianSelisih($lokasi, $tgl1, $tgl2, $bills);
+
+        $tglLabel = $tgl1 === $tgl2
+            ? Carbon::parse($tgl1)->translatedFormat('d F Y')
+            : Carbon::parse($tgl1)->translatedFormat('d M Y') . ' s.d. ' . Carbon::parse($tgl2)->translatedFormat('d M Y');
+
+        return view('laporan.closing_omset', [
+            'title' => 'Omset',
+            'tglLabel' => $tglLabel,
+            'tgl1' => $tgl1,
+            'tgl2' => $tgl2,
+            'lokasi' => $lokasi,
+            'lokasiOptions' => self::LOKASI,
+            'pelanggan' => $pelanggan,
+            'daftarPelanggan' => DB::table('invoice_telur as i')->join('customer as c', 'c.id_customer', '=', 'i.id_customer')
+                ->where('i.void', 'T')->whereIn('i.lokasi', $this->kodeLokasi($lokasi))->whereBetween('i.tgl', [$tgl1, $tgl2])
+                ->distinct()->orderBy('c.nm_customer')->get(['c.id_customer', 'c.nm_customer']),
+            'matriks' => $matriks,
+            'omset' => [
+                'telur' => (float) $items->sum('rp'),
+                'umum' => (float) $umum->sum('rp'),
+                'ayam' => (float) $ayam->sum('rp'),
+            ],
+            // Akun kas telur & umum/ayam di satu tempat digabung per lokasi (BJM / MTD), tanpa jumlah baris.
+            'kas' => $this->pelunasanPerAkun($lokasi, $tgl1, $tgl2)
+                ->groupBy(fn ($k) => str_contains($k->nama, 'Banjarmasin') ? 'Kas BJM' : (str_contains($k->nama, 'Martadah') ? 'Kas MTD' : $k->nama))
+                ->map(fn ($g) => (float) $g->sum('total')),
+            'belumBayar' => $bills->where('status', 'unpaid')->groupBy('lokasi')->map(fn ($g) => (float) $g->sum('ttl_rp')),
+            'dibayarLain' => $rincian['dibayar_lain'],
+        ]);
+    }
+
     /** Isi nota telur untuk modal di closing: produk dan riwayat bayar, tanpa script halaman lain. */
     public function notaTelur(Request $request): View
     {
@@ -382,7 +487,12 @@ class LaporanClosingController extends Controller
     public function detail(Request $request): View
     {
         $data = $request->validate([
-            'jenis' => ['required', 'in:bills,item,akun,nota,umum,ayam,lunaslain,selisih'],
+            'jenis' => ['required', 'in:bills,item,akun,nota,umum,ayam,lunaslain,selisih,harga'],
+            'produk' => ['nullable', 'string', 'max:100'],
+            'satuan' => ['nullable', 'in:kg,pcs,bungkus'],
+            'harga' => ['nullable', 'numeric'],
+            'lok' => ['nullable', 'in:alpa,mtd'],
+            'pelanggan' => ['nullable', 'integer'],
             'nota' => ['nullable', 'string', 'max:30'],
             'status' => ['nullable', 'in:paid,unpaid'],
             'id' => ['nullable', 'integer'],
@@ -430,6 +540,27 @@ class LaporanClosingController extends Controller
                 $baris = $this->uangMasukRows($lokasi, $tgl1, $tgl2)
                     ->where('kode_perkiraan', $data['kode'])
                     ->map(fn ($r) => [$linkTelur($r->nota, $r->lokasi), $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, $r->jenis, $r->total]);
+                break;
+
+            case 'harga':
+                $satuan = $data['satuan'] ?? 'kg';
+                $lokHarga = $data['lok'] ?? '';
+                $pelangganDetail = $data['pelanggan'] ?? null;
+                $judul = ($data['produk'] ?? '-') . ' ' . ['kg' => 'per kg', 'pcs' => 'per pcs', 'bungkus' => 'per bungkus (10 pcs)'][$satuan] . ' Rp ' . number_format($data['harga'] ?? 0, 0, ',', '.') . ' · ' . ['alpa' => 'BJM', 'mtd' => 'MTD'][$lokHarga];
+                $kolom = ['No nota', 'Lokasi', 'Tanggal', 'Customer', 'Tipe', 'Pcs', 'Kg jual', 'Harga satuan', 'Total Rp'];
+                // Bungkus = pcs dengan harga per pcs (harga bungkus dibagi 10).
+                $tipeDb = $satuan === 'bungkus' ? 'pcs' : $satuan;
+                $hargaDb = $satuan === 'bungkus' ? (float) ($data['harga'] ?? 0) / self::PCS_PER_BUNGKUS : (float) ($data['harga'] ?? 0);
+                $baris = DB::table('invoice_telur as i')
+                    ->join('telur_produk as p', 'p.id_produk_telur', '=', 'i.id_produk')
+                    ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
+                    ->where('i.void', 'T')->where('p.nm_telur', $data['produk'] ?? '')->where('i.tipe', $tipeDb)
+                    ->where('i.rp_satuan', $hargaDb)->where('i.lokasi', $lokHarga)
+                    ->when($pelangganDetail, fn ($q) => $q->where('i.id_customer', $pelangganDetail))
+                    ->whereBetween('i.tgl', [$tgl1, $tgl2])
+                    ->orderBy('i.tgl')->orderBy('i.no_nota')
+                    ->get(['i.no_nota', 'i.lokasi', 'i.tgl', 'i.tipe', 'i.pcs', 'i.kg_jual', 'i.rp_satuan', 'i.total_rp', DB::raw('COALESCE(c.nm_customer, i.customer) as customer')])
+                    ->map(fn ($r) => [$linkTelur($r->no_nota, $r->lokasi), $r->lokasi === 'alpa' ? 'BJM' : 'MTD', $r->tgl, $r->customer, $r->tipe, (float) $r->pcs, (float) $r->kg_jual, (float) $r->rp_satuan, (float) $r->total_rp]);
                 break;
 
             case 'nota':

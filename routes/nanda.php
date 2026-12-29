@@ -805,6 +805,7 @@ Route::controller(LaporanClosingController::class)->group(function () {
     Route::get('/laporan/closing/detail', 'detail')->name('laporan.closing.detail');
     Route::get('/laporan/closing/nota-ayam', 'notaAyam')->name('laporan.closing.nota-ayam');
     Route::get('/laporan/closing/nota-telur', 'notaTelur')->name('laporan.closing.nota-telur');
+    Route::get('/laporan/closing/omset', 'omset')->name('laporan.closing.omset');
 });
 Route::controller(LaporanPendapatanController::class)->group(function () {
     Route::get('/laporan/pendapatan', 'index')->name('laporan.pendapatan');
