@@ -14,7 +14,7 @@
                     <h4 class="mb-1">{{ $pakan->nm_produk }}</h4>
                     <p class="text-muted small mb-0">Klik baris "Dipakai" untuk melihat kandang dan nomor jurnal.</p>
                 </div>
-                <a href="{{ route('gudang-persediaan.pakan', ['satuan' => $satuan, 'kategori' => $pakan->kategori]) }}" class="btn btn-sm btn-outline-primary"><i class="fas fa-arrow-left me-1"></i> Kembali</a>
+                <a href="{{ route('gudang-persediaan.pakan', ['satuan' => $satuan, 'kategori' => $pakan->kategori]) }}" class="link-kartu" class="btn btn-sm btn-outline-primary"><i class="fas fa-arrow-left me-1"></i> Kembali</a>
             </div>
 
             <form method="GET" class="row g-2 align-items-end mb-3">
@@ -33,8 +33,7 @@
             @if ($pakan->kategori === 'pakan')
             <div class="btn-group btn-group-sm mb-3" role="group" aria-label="Satuan">
                 @foreach (['gr' => 'Gr', 'kg' => 'Kg', 'sak' => 'Sak'] as $kode => $nama)
-                    <a href="{{ request()->fullUrlWithQuery(['satuan' => $kode]) }}"
-                        class="btn {{ $satuan === $kode ? 'btn-primary' : 'btn-outline-primary' }}">{{ $nama }}</a>
+                    <button type="button" data-satuan="{{ $kode }}" class="btn btn-satuan {{ $satuan === $kode ? 'btn-primary' : 'btn-outline-primary' }}">{{ $nama }}</button>
                 @endforeach
             </div>
             @endif
@@ -44,8 +43,8 @@
                     <strong>Belum datang</strong>
                     @foreach ($belumDatang as $faktur)
                         <div>
-                            <a href="{{ route('transaksi.faktur-pembelian.terima', $faktur->id_faktur) }}">{{ $faktur->no_faktur }}</a>
-                            ({{ tanggal($faktur->tanggal_faktur) }}): {{ $gr($faktur->sisa_gr) }} {{ $labelSatuan }}, Rp {{ $rp($faktur->sisa_rp) }}
+                            <a href="{{ route('transaksi.faktur-pembelian.terima', $faktur->id_faktur) }}" class="text-primary fw-semibold">{{ $faktur->no_faktur }}</a>
+                            ({{ tanggal($faktur->tanggal_faktur) }}): <span class="qty-satuan" data-gr="{{ $faktur->sisa_gr }}">{{ $gr($faktur->sisa_gr) }}</span> <span class="label-satuan">{{ $labelSatuan }}</span>, Rp {{ $rp($faktur->sisa_rp) }}
                             <small class="text-muted">· klik untuk terima stok</small>
                         </div>
                     @endforeach
@@ -58,7 +57,7 @@
                         <tr>
                             <th rowspan="2" class="align-middle">Tanggal</th>
                             <th rowspan="2" class="align-middle">Keterangan</th>
-                            <th colspan="3" class="text-center">{{ $labelSatuan }}</th>
+                            <th colspan="3" class="text-center"><span class="label-satuan">{{ $labelSatuan }}</span></th>
                             <th colspan="4" class="text-center">Rp</th>
                         </tr>
                         <tr>
@@ -77,7 +76,7 @@
                             <td>Saldo awal</td>
                             <td></td>
                             <td></td>
-                            <td class="text-end">{{ $gr($awal->saldo_gr ?? 0) }}</td>
+                            <td class="text-end qty-satuan" data-gr="{{ $awal->saldo_gr ?? 0 }}">{{ $gr($awal->saldo_gr ?? 0) }}</td>
                             <td></td>
                             <td></td>
                             <td class="text-end">{{ $rp($awal->saldo_rp ?? 0) }}</td>
@@ -96,7 +95,7 @@
                                         {{ $label[$row->jenis] }}
                                         @foreach ($row->notas as $nota)
                                             @if (isset($tautan[$nota]))
-                                                <a href="{{ $tautan[$nota] }}" class="small d-block">{{ $nota }}</a>
+                                                <a href="{{ $tautan[$nota] }}" class="small d-block text-primary">{{ $nota }}</a>
                                             @else
                                                 <small class="text-muted d-block">{{ $nota }}</small>
                                             @endif
@@ -106,9 +105,9 @@
                                         @endforeach
                                     @endif
                                 </td>
-                                <td class="text-end">{{ $isi($row->masuk_gr) }}</td>
-                                <td class="text-end">{{ $isi($row->keluar_gr) }}</td>
-                                <td class="text-end fw-bold">{{ $gr($row->saldo_gr) }}</td>
+                                <td class="text-end qty-satuan" data-gr="{{ $row->masuk_gr }}" data-dash>{{ $isi($row->masuk_gr) }}</td>
+                                <td class="text-end qty-satuan" data-gr="{{ $row->keluar_gr }}" data-dash>{{ $isi($row->keluar_gr) }}</td>
+                                <td class="text-end fw-bold qty-satuan" data-gr="{{ $row->saldo_gr }}">{{ $gr($row->saldo_gr) }}</td>
                                 <td class="text-end">{{ (float) $row->debit != 0 ? $rp($row->debit) : "-" }}</td>
                                 <td class="text-end">{{ (float) $row->kredit != 0 ? $rp($row->kredit) : "-" }}</td>
                                 <td class="text-end fw-bold">{{ $rp($row->saldo_rp) }}</td>
@@ -119,13 +118,13 @@
                                     <td></td>
                                     <td class="ps-4">{{ $kandang->nama }}
                                         @if (isset($tautan[$kandang->jurnal]))
-                                            <a href="{{ $tautan[$kandang->jurnal] }}" class="small d-block">{{ $kandang->jurnal }}</a>
+                                            <a href="{{ $tautan[$kandang->jurnal] }}" class="small d-block text-primary">{{ $kandang->jurnal }}</a>
                                         @else
                                             <small class="text-muted d-block">{{ $kandang->jurnal }}</small>
                                         @endif
                                         @foreach ($kandang->notas as $nota)
                                             @if (isset($tautan[$nota]))
-                                                <a href="{{ $tautan[$nota] }}" class="small d-block">nota {{ $nota }}</a>
+                                                <a href="{{ $tautan[$nota] }}" class="small d-block text-primary">nota {{ $nota }}</a>
                                             @else
                                                 <small class="text-muted d-block">nota {{ $nota }}</small>
                                             @endif
@@ -135,7 +134,7 @@
                                         @endforeach
                                     </td>
                                     <td></td>
-                                    <td class="text-end">{{ $gr($kandang->gr) }}</td>
+                                    <td class="text-end qty-satuan" data-gr="{{ $kandang->gr }}">{{ $gr($kandang->gr) }}</td>
                                     <td></td>
                                     <td></td>
                                     <td class="text-end">{{ $rp($kandang->rp) }}</td>
@@ -150,9 +149,9 @@
                     <tfoot>
                         <tr class="fw-bold table-light">
                             <td colspan="2">Total periode</td>
-                            <td class="text-end">{{ $gr($baris->sum('masuk_gr')) }}</td>
-                            <td class="text-end">{{ $gr($baris->sum('keluar_gr')) }}</td>
-                            <td class="text-end">{{ $gr($akhir->saldo_gr ?? 0) }}</td>
+                            <td class="text-end qty-satuan" data-gr="{{ $baris->sum('masuk_gr') }}">{{ $gr($baris->sum('masuk_gr')) }}</td>
+                            <td class="text-end qty-satuan" data-gr="{{ $baris->sum('keluar_gr') }}">{{ $gr($baris->sum('keluar_gr')) }}</td>
+                            <td class="text-end qty-satuan" data-gr="{{ $akhir->saldo_gr ?? 0 }}">{{ $gr($akhir->saldo_gr ?? 0) }}</td>
                             <td class="text-end">{{ $rp($baris->sum('debit')) }}</td>
                             <td class="text-end">{{ $rp($baris->sum('kredit')) }}</td>
                             <td class="text-end">{{ $rp($akhir->saldo_rp ?? 0) }}</td>
@@ -162,6 +161,28 @@
                 </table>
             </div>
             <small class="text-muted">Rp mengikuti nilai yang dijurnal (total_rp tersimpan). Saldo / Sak = saldo Rp dibagi jumlah sak saat itu.</small>
+            <script>
+                (function () {
+                    const BAGI = { gr: 1, kg: 1000, sak: 50000 };
+                    const DESIMAL = { gr: 0, kg: 2, sak: 2 };
+                    const LABEL = { gr: 'Gr', kg: 'Kg', sak: 'Sak' };
+                    const fmt = (gr, s) => new Intl.NumberFormat('id-ID', { minimumFractionDigits: DESIMAL[s], maximumFractionDigits: DESIMAL[s] }).format(gr / BAGI[s]);
+                    document.querySelectorAll('.btn-satuan').forEach((btn) => btn.addEventListener('click', () => {
+                        const s = btn.dataset.satuan;
+                        document.querySelectorAll('.btn-satuan').forEach((b) => {
+                            b.classList.toggle('btn-primary', b === btn);
+                            b.classList.toggle('btn-outline-primary', b !== btn);
+                        });
+                        document.querySelectorAll('.qty-satuan').forEach((el) => {
+                            const gr = parseFloat(el.dataset.gr);
+                            el.textContent = el.hasAttribute('data-dash') && gr == 0 ? '-' : fmt(gr, s);
+                        });
+                        document.querySelectorAll('.label-satuan').forEach((el) => el.textContent = LABEL[s]);
+                        document.querySelectorAll('.link-kartu').forEach((a) => { const u = new URL(a.href); u.searchParams.set('satuan', s); a.href = u; });
+                        document.querySelectorAll('input[name="satuan"]').forEach((i) => i.value = s);
+                    }));
+                })();
+            </script>
         </div>
     </x-slot>
 </x-theme.app>

@@ -33,8 +33,7 @@
             @if ($kategori === 'pakan')
             <div class="btn-group btn-group-sm mb-3" role="group" aria-label="Satuan">
                 @foreach (['gr' => 'Gr', 'kg' => 'Kg', 'sak' => 'Sak'] as $kode => $label)
-                    <a href="{{ request()->fullUrlWithQuery(['satuan' => $kode]) }}"
-                        class="btn {{ $satuan === $kode ? 'btn-primary' : 'btn-outline-primary' }}">{{ $label }}</a>
+                    <button type="button" data-satuan="{{ $kode }}" class="btn btn-satuan {{ $satuan === $kode ? 'btn-primary' : 'btn-outline-primary' }}">{{ $label }}</button>
                 @endforeach
             </div>
             @endif
@@ -44,25 +43,25 @@
                     <thead class="table-primary">
                         <tr>
                             <th>Nama Pakan</th>
-                            <th class="text-end">Stok ({{ $labelSatuan }})</th>
+                            <th class="text-end">Stok (<span class="label-satuan">{{ $labelSatuan }}</span>)</th>
                             <th class="text-end">Stok (Rp)</th>
                             @if ($kategori === 'pakan')<th class="text-end">Rp / Sak</th>@endif
-                            <th class="text-end">Belum Datang ({{ $labelSatuan }})</th>
+                            <th class="text-end">Belum Datang (<span class="label-satuan">{{ $labelSatuan }}</span>)</th>
                             <th class="text-end">Belum Datang (Rp)</th>
-                            <th class="text-end">Total ({{ $labelSatuan }})</th>
+                            <th class="text-end">Total (<span class="label-satuan">{{ $labelSatuan }}</span>)</th>
                             <th class="text-end">Total (Rp)</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse ($pakan as $item)
                             <tr>
-                                <td><a class="fw-bold" href="{{ route('gudang-persediaan.pakan.kartu', [$item->id_produk, 'satuan' => $satuan]) }}">{{ $item->nm_produk }}</a>@if ($kategori !== 'pakan')<small class="text-muted d-block">{{ $item->satuan ?? '-' }}</small>@endif</td>
-                                <td class="text-end {{ $item->stok_gr < 0 ? 'text-danger' : '' }}">{{ $gr($item->stok_gr) }}</td>
+                                <td><a class="fw-bold link-kartu" href="{{ route('gudang-persediaan.pakan.kartu', [$item->id_produk, 'satuan' => $satuan]) }}">{{ $item->nm_produk }}</a>@if ($kategori !== 'pakan')<small class="text-muted d-block">{{ $item->satuan ?? '-' }}</small>@endif</td>
+                                <td class="text-end qty-satuan {{ $item->stok_gr < 0 ? 'text-danger' : '' }}" data-gr="{{ $item->stok_gr }}">{{ $gr($item->stok_gr) }}</td>
                                 <td class="text-end">{{ $rp($item->stok_rp) }}</td>
                                 @if ($kategori === 'pakan')<td class="text-end">{{ \App\Services\KartuStokPakanService::rpPerSak($item->stok_rp, $item->stok_gr) }}</td>@endif
-                                <td class="text-end">{{ $gr($item->belum_gr) }}</td>
+                                <td class="text-end qty-satuan" data-gr="{{ $item->belum_gr }}">{{ $gr($item->belum_gr) }}</td>
                                 <td class="text-end">{{ $rp($item->belum_rp) }}</td>
-                                <td class="text-end fw-bold">{{ $gr($item->total_gr) }}</td>
+                                <td class="text-end fw-bold qty-satuan" data-gr="{{ $item->total_gr }}">{{ $gr($item->total_gr) }}</td>
                                 <td class="text-end fw-bold">{{ $rp($item->total_rp) }}</td>
                             </tr>
                         @empty
@@ -72,12 +71,12 @@
                     <tfoot>
                         <tr class="fw-bold table-light">
                             <td>Total</td>
-                            <td class="text-end">{{ $gr($totalStokGr) }}</td>
+                            <td class="text-end qty-satuan" data-gr="{{ $totalStokGr }}">{{ $gr($totalStokGr) }}</td>
                             <td class="text-end">{{ $rp($totalStokRp) }}</td>
                             @if ($kategori === 'pakan')<td class="text-end">{{ \App\Services\KartuStokPakanService::rpPerSak($totalStokRp, $totalStokGr) }}</td>@endif
-                            <td class="text-end">{{ $gr($totalBelumGr) }}</td>
+                            <td class="text-end qty-satuan" data-gr="{{ $totalBelumGr }}">{{ $gr($totalBelumGr) }}</td>
                             <td class="text-end">{{ $rp($totalBelumRp) }}</td>
-                            <td class="text-end">{{ $gr($totalStokGr + $totalBelumGr) }}</td>
+                            <td class="text-end qty-satuan" data-gr="{{ $totalStokGr + $totalBelumGr }}">{{ $gr($totalStokGr + $totalBelumGr) }}</td>
                             <td class="text-end">{{ $rp($totalStokRp + $totalBelumRp) }}</td>
                         </tr>
                     </tfoot>
@@ -85,6 +84,25 @@
             </div>
             <small class="text-muted">Rp stok mengikuti nilai yang dijurnal. Rp / Sak = nilai stok dibagi jumlah sak (1 sak = 50.000 gr). Belum datang = faktur pembelian pakan yang belum diterima gudang. Produk dengan qty 0 disembunyikan.</small>
 
+            <script>
+                (function () {
+                    const BAGI = { gr: 1, kg: 1000, sak: 50000 };
+                    const DESIMAL = { gr: 0, kg: 2, sak: 2 };
+                    const LABEL = { gr: 'Gr', kg: 'Kg', sak: 'Sak' };
+                    const fmt = (gr, s) => new Intl.NumberFormat('id-ID', { minimumFractionDigits: DESIMAL[s], maximumFractionDigits: DESIMAL[s] }).format(gr / BAGI[s]);
+                    document.querySelectorAll('.btn-satuan').forEach((btn) => btn.addEventListener('click', () => {
+                        const s = btn.dataset.satuan;
+                        document.querySelectorAll('.btn-satuan').forEach((b) => {
+                            b.classList.toggle('btn-primary', b === btn);
+                            b.classList.toggle('btn-outline-primary', b !== btn);
+                        });
+                        document.querySelectorAll('.qty-satuan').forEach((td) => td.textContent = fmt(parseFloat(td.dataset.gr), s));
+                        document.querySelectorAll('.label-satuan').forEach((el) => el.textContent = LABEL[s]);
+                        document.querySelectorAll('.link-kartu').forEach((a) => { const u = new URL(a.href); u.searchParams.set('satuan', s); a.href = u; });
+                        document.querySelectorAll('input[name="satuan"]').forEach((i) => i.value = s);
+                    }));
+                })();
+            </script>
         </div>
     </x-slot>
 </x-theme.app>
