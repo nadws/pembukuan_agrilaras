@@ -253,7 +253,7 @@
         </div>
 
         {{-- Gambar laporan: salin untuk di-paste ke WA, atau unduh PNG --}}
-        <div class="d-flex justify-content-end mb-4">
+        <div class="d-flex justify-content-end px-4 mb-4">
         <div class="btn-group">
             <button type="button" class="btn btn-success btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="fas fa-image me-1"></i> Gambar laporan</button>
             <ul class="dropdown-menu">
