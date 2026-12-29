@@ -201,52 +201,51 @@
                     </div>
 
                     <div class="closing-sec" style="margin-top: 16px;">
-                        <h4>Penjualan belum masuk uang</h4>
-@if (round($ringkasan['dibayar_lain']) != 0)
+                        <h4>Dari uang masuk ke total penjualan</h4>
                         <div class="closing-row">
-                            <span class="nama">Dibayar tanggal lain</span>
-                            <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'lunaslain']) }}">Rp {{ number_format($ringkasan['dibayar_lain'], 0, ',', '.') }}</a></span>
+                            <span class="nama">Total uang masuk</span>
+                            <span class="nilai">Rp {{ number_format($ringkasan['pelunasan'], 0, ',', '.') }}</span>
                         </div>
-@endif
-
-@if (round($ringkasan['piutang_baru']) != 0)
+                        @if (round($ringkasan['piutang_baru']) != 0)
                         <div class="closing-row">
-                            <span class="nama">Piutang baru</span>
+                            <span class="nama">+ Piutang baru</span>
                             <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'bills', 'status' => 'unpaid']) }}">Rp {{ number_format($ringkasan['piutang_baru'], 0, ',', '.') }}</a></span>
                         </div>
-@endif
-
-@if (round($ringkasan['total_umum'] + $ringkasan['total_ayam']) != 0)
+                        @endif
+                        @if (round($ringkasan['dibayar_lain']) != 0)
                         <div class="closing-row">
-                            <span class="nama">Umum &amp; ayam <i class="fas fa-info-circle text-muted" data-bs-toggle="tooltip" data-bs-placement="top" title="Penjualan umum dan ayam dihitung di sisi ini. Pembayarannya belum dipisah per nota."></i></span>
+                            <span class="nama">+ Dibayar tanggal lain</span>
+                            <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'lunaslain']) }}">Rp {{ number_format($ringkasan['dibayar_lain'], 0, ',', '.') }}</a></span>
+                        </div>
+                        @endif
+                        @if (round($ringkasan['total_umum'] + $ringkasan['total_ayam']) != 0)
+                        <div class="closing-row">
+                            <span class="nama">+ Umum &amp; ayam <i class="fas fa-info-circle text-muted" data-bs-toggle="tooltip" data-bs-placement="top" title="Penjualan umum dan ayam. Pembayarannya belum dipisah per nota."></i></span>
                             <span class="nilai">Rp {{ number_format($ringkasan['total_umum'] + $ringkasan['total_ayam'], 0, ',', '.') }}</span>
                         </div>
-@endif
-
-@if (round($ringkasan['selisih']) != 0)
+                        @endif
+                        @if (round($ringkasan['selisih_lama']) != 0)
                         <div class="closing-row">
-                            <span class="nama">Selisih kanan &amp; kiri
-                                @if (round($ringkasan['selisih']) == 0)
-                                    <span class="sub">seimbang</span>
-                                @else
-                                    <span class="sub">Bayar nota lama Rp {{ number_format($ringkasan['selisih_lama'], 0, ',', '.') }} · kelebihan bayar Rp {{ number_format($ringkasan['selisih_lebih'], 0, ',', '.') }}@if (round($ringkasan['selisih_sisa']) != 0) · belum terjelaskan Rp {{ number_format($ringkasan['selisih_sisa'], 0, ',', '.') }}@endif</span>
-                                @endif
-                            </span>
-                            <span class="nilai">
-                                @if (round($ringkasan['selisih']) == 0)
-                                    Rp 0
-                                @else
-                                    <a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'selisih']) }}">Rp {{ number_format($ringkasan['selisih'], 0, ',', '.') }}</a>
-                                @endif
-                            </span>
+                            <span class="nama">− Bayaran nota lama <span class="sub">bukan penjualan hari ini</span></span>
+                            <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'selisih']) }}">− Rp {{ number_format($ringkasan['selisih_lama'], 0, ',', '.') }}</a></span>
                         </div>
-@endif
-
+                        @endif
+                        @if (round($ringkasan['selisih_lebih']) != 0)
+                        <div class="closing-row">
+                            <span class="nama">− Kelebihan bayar</span>
+                            <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'selisih']) }}">− Rp {{ number_format($ringkasan['selisih_lebih'], 0, ',', '.') }}</a></span>
+                        </div>
+                        @endif
+                        @if (round($ringkasan['selisih_sisa']) != 0)
+                        <div class="closing-row">
+                            <span class="nama">− Belum terjelaskan</span>
+                            <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'selisih']) }}">− Rp {{ number_format($ringkasan['selisih_sisa'], 0, ',', '.') }}</a></span>
+                        </div>
+                        @endif
                         <div class="closing-row total besar">
-                            <span class="nama">Total penjualan</span>
+                            <span class="nama">= Total penjualan</span>
                             <span class="nilai">Rp {{ number_format($ringkasan['total_semua'], 0, ',', '.') }}</span>
                         </div>
-                    </div>
                     </div>
                 </div>
             </div>
