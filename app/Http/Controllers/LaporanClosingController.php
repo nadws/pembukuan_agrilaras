@@ -85,6 +85,10 @@ class LaporanClosingController extends Controller
             'total_mtd' => (float) $bills->where('lokasi', 'mtd')->sum('ttl_rp'),
         ];
 
+        $umumAyamMasuk = $this->umumAyamMasukRows($lokasi, $tgl1, $tgl2);
+        $ringkasan['belum_masuk_umum'] = $totalUmum - (float) $umumAyamMasuk->where('jenis', 'Penjualan Umum')->sum('total');
+        $ringkasan['belum_masuk_ayam'] = $totalAyam - (float) $umumAyamMasuk->where('jenis', 'Penjualan Ayam')->sum('total');
+
         $tglLabel = $tgl1 === $tgl2
             ? Carbon::parse($tgl1)->translatedFormat('d F Y')
             : Carbon::parse($tgl1)->translatedFormat('d M Y') . ' s.d. ' . Carbon::parse($tgl2)->translatedFormat('d M Y');
@@ -196,6 +200,29 @@ class LaporanClosingController extends Controller
     }
 
     /**
+     * Uang masuk penjualan umum & ayam (jurnal Penjualan Umum / Penjualan Ayam, akun BANK).
+     * Lokasi dari nama akun: Martadah = MTD, Banjarmasin = BJM.
+     */
+    private function umumAyamMasukRows(string $lokasi, string $tgl1, string $tgl2): Collection
+    {
+        $kode = $this->kodeLokasi($lokasi);
+
+        return DB::table('jurnal_perkiraan as j')
+            ->join('akun_perkiraan as a', 'a.id_akun_perkiraan', '=', 'j.id_akun_perkiraan')
+            ->join('impor_jurnal_perkiraan as ij', 'ij.id_impor_jurnal_perkiraan', '=', 'j.id_impor_jurnal_perkiraan')
+            ->whereIn('j.tipe_transaksi', ['Penjualan Umum', 'Penjualan Ayam'])->where('a.tipe_akun', 'BANK')->where('ij.status', 'aktif')
+            ->whereBetween('j.tanggal', [$tgl1, $tgl2])
+            ->get(['j.nomor_transaksi as nota', 'j.tanggal as tgl', 'j.tipe_transaksi as jenis', 'a.kode_perkiraan', 'a.nama', DB::raw('(j.debit - j.kredit) as total')])
+            ->map(function ($r) {
+                $lokasi = str_contains($r->nama, 'Martadah') ? 'mtd' : (str_contains($r->nama, 'Banjarmasin') ? 'alpa' : '');
+
+                return (object) ['nota' => $r->nota, 'tgl' => $r->tgl, 'jenis' => $r->jenis, 'kode_perkiraan' => $r->kode_perkiraan, 'nama' => $r->nama, 'total' => (float) $r->total, 'lokasi' => $lokasi];
+            })
+            ->filter(fn ($r) => in_array($r->lokasi, $kode, true))
+            ->values();
+    }
+
+    /**
      * Semua uang masuk bank dalam rentang, per baris (nota, tanggal, akun, jumlah). Dipakai ringkasan & detail.
      * - pelunasan lewat menu piutang telur (bayar_telur -> jurnal PT)
      * - pelunasan lewat penerimaan (jurnal PL-TELUR, nota ada di deskripsi)
@@ -266,7 +293,7 @@ class LaporanClosingController extends Controller
     /** Uang masuk per akun bank dalam rentang (ringkasan). */
     private function pelunasanPerAkun(string $lokasi, string $tgl1, string $tgl2): Collection
     {
-        return $this->uangMasukRows($lokasi, $tgl1, $tgl2)
+        return $this->uangMasukRows($lokasi, $tgl1, $tgl2)->concat($this->umumAyamMasukRows($lokasi, $tgl1, $tgl2))
             ->groupBy(fn ($r) => $r->kode_perkiraan . '|' . $r->nama)
             ->map(fn ($grup) => (object) [
                 'kode_perkiraan' => $grup->first()->kode_perkiraan,

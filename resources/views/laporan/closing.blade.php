@@ -218,10 +218,16 @@
                             <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'lunaslain']) }}">Rp {{ number_format($ringkasan['dibayar_lain'], 0, ',', '.') }}</a></span>
                         </div>
                         @endif
-                        @if (round($ringkasan['total_umum'] + $ringkasan['total_ayam']) != 0)
+                        @if (round($ringkasan['belum_masuk_umum']) != 0)
                         <div class="closing-row">
-                            <span class="nama">+ Umum &amp; ayam <i class="fas fa-info-circle text-muted" data-bs-toggle="tooltip" data-bs-placement="top" title="Penjualan umum dan ayam. Pembayarannya belum dipisah per nota."></i></span>
-                            <span class="nilai">Rp {{ number_format($ringkasan['total_umum'] + $ringkasan['total_ayam'], 0, ',', '.') }}</span>
+                            <span class="nama">+ Umum belum masuk kas <i class="fas fa-info-circle text-muted" data-bs-toggle="tooltip" data-bs-placement="top" title="Penjualan umum dikurangi yang sudah masuk kas umum."></i></span>
+                            <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'umum']) }}">Rp {{ number_format($ringkasan['belum_masuk_umum'], 0, ',', '.') }}</a></span>
+                        </div>
+                        @endif
+                        @if (round($ringkasan['belum_masuk_ayam']) != 0)
+                        <div class="closing-row">
+                            <span class="nama">+ Ayam belum masuk kas <i class="fas fa-info-circle text-muted" data-bs-toggle="tooltip" data-bs-placement="top" title="Penjualan ayam dikurangi yang sudah masuk kas ayam."></i></span>
+                            <span class="nilai"><a class="text-reset" target="_blank" href="{{ $det(['jenis' => 'ayam']) }}">Rp {{ number_format($ringkasan['belum_masuk_ayam'], 0, ',', '.') }}</a></span>
                         </div>
                         @endif
                         @if (round($ringkasan['selisih_lama']) != 0)
