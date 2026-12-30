@@ -5,6 +5,7 @@
                 <h5 class="mb-0">{{ $title }}</h5>
             </div>
             <div class="col-lg-6 text-lg-end mt-2 mt-lg-0">
+                <a href="{{ route('penjualan_martadah_export', request()->query()) }}" class="btn btn-outline-success btn-sm me-1"><i class="fas fa-file-excel me-1"></i> Export Excel</a>
                 <x-theme.button modal="T" href="/produk_telur" icon="fa-home" addClass="float-lg-end" teks="" />
             </div>
         </div>

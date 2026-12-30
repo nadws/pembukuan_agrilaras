@@ -2,12 +2,57 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\RekapPenjualanExport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Maatwebsite\Excel\Facades\Excel;
 
 class PenjualanAyamController extends Controller
 {
+    public function export(Request $r)
+    {
+        $pencarian = trim((string) $r->input('pencarian', ''));
+
+        $rows = DB::table('invoice_ayam as a')
+            ->leftJoin('customer as b', 'a.id_customer', '=', 'b.id_customer')
+            ->where('a.lokasi', 'mtd')
+            ->whereBetween('a.tgl', [$this->tgl1, $this->tgl2])
+            ->when($pencarian !== '', function ($q) use ($pencarian) {
+                $q->where(function ($s) use ($pencarian) {
+                    $s->where('a.no_nota', 'like', "%{$pencarian}%")
+                        ->orWhere('a.customer', 'like', "%{$pencarian}%")
+                        ->orWhere('b.nm_customer', 'like', "%{$pencarian}%");
+                });
+            })
+            ->orderBy('a.tgl')
+            ->orderBy('a.urutan')
+            ->get([
+                'a.urutan', 'a.no_nota', 'a.tgl', 'a.customer', 'a.qty', 'a.h_satuan', 'a.cek', 'b.nm_customer',
+            ])
+            ->map(fn ($x) => [
+                $x->urutan,
+                $x->no_nota,
+                $x->tgl,
+                $x->nm_customer ?: ($x->customer ?: '-'),
+                (float) $x->qty,
+                (float) $x->h_satuan,
+                (float) $x->qty * (float) $x->h_satuan,
+                $x->cek === 'Y' ? 'Sudah Dicek' : 'Belum Dicek',
+            ])
+            ->all();
+
+        return Excel::download(
+            new RekapPenjualanExport(
+                ['Urutan', 'No Nota', 'Tanggal', 'Customer', 'Qty', 'Harga Satuan', 'Total Rp', 'Status Cek'],
+                $rows,
+                sumCols: [4, 6],
+                formats: [4 => '#,##0.##', 5 => '#,##0', 6 => '#,##0'],
+            ),
+            "Penjualan Ayam Martadah {$this->tgl1} s.d {$this->tgl2}.xlsx"
+        );
+    }
+
     protected $tgl1, $tgl2, $period;
     public function __construct(Request $r)
     {

@@ -2,13 +2,63 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\RekapPenjualanExport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Facades\Excel;
 
 class Penjualan_martadah_alpaController extends Controller
 {
+    public function export(Request $r)
+    {
+        $pencarian = trim((string) $r->input('pencarian', ''));
+
+        $rows = DB::table('invoice_telur as a')
+            ->leftJoin('customer as b', 'b.id_customer', '=', 'a.id_customer')
+            ->leftJoin('telur_produk as p', 'p.id_produk_telur', '=', 'a.id_produk')
+            ->where('a.lokasi', 'mtd')
+            ->whereBetween('a.tgl', [$this->tgl1, $this->tgl2])
+            ->when($pencarian !== '', function ($q) use ($pencarian) {
+                $q->where(function ($s) use ($pencarian) {
+                    $s->where('a.no_nota', 'like', "%{$pencarian}%")
+                        ->orWhere('a.customer', 'like', "%{$pencarian}%")
+                        ->orWhere('b.nm_customer', 'like', "%{$pencarian}%");
+                });
+            })
+            ->orderBy('a.tgl')
+            ->orderBy('a.no_nota')
+            ->orderBy('a.id_invoice_telur')
+            ->get([
+                'a.no_nota', 'a.tgl', 'a.tipe', 'a.cek', 'a.pcs', 'a.kg', 'a.rp_satuan', 'a.total_rp',
+                'b.nm_customer', 'a.customer', 'p.nm_telur',
+            ])
+            ->map(fn ($x) => [
+                $x->no_nota,
+                $x->tgl,
+                $x->nm_customer ?: ($x->customer ?: '-'),
+                strtoupper((string) $x->tipe),
+                $x->cek === 'Y' ? 'Sudah Dicek' : 'Belum Dicek',
+                $x->nm_telur ?? '-',
+                (float) $x->pcs,
+                (float) $x->kg,
+                (float) $x->rp_satuan,
+                (float) $x->total_rp,
+            ])
+            ->all();
+
+        return Excel::download(
+            new RekapPenjualanExport(
+                ['No Nota', 'Tanggal', 'Customer', 'Tipe', 'Status Cek', 'Produk', 'Pcs', 'Kg', 'Harga Satuan', 'Total Rp'],
+                $rows,
+                sumCols: [6, 7, 9],
+                formats: [6 => '#,##0', 7 => '#,##0.##', 8 => '#,##0', 9 => '#,##0'],
+            ),
+            "Penjualan Telur Martadah {$this->tgl1} s.d {$this->tgl2}.xlsx"
+        );
+    }
+
     protected $tgl1, $tgl2, $id_proyek, $period, $id_buku;
     public function __construct(Request $r)
     {
