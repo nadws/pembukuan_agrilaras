@@ -106,6 +106,8 @@ class KartuStokPakanTest extends TestCase
             (object) ['jenis' => 'masuk', 'masuk_gr' => 500, 'keluar_gr' => 0, 'notas' => ['FP-2'], 'kandang' => collect()],
             (object) ['jenis' => 'dipakai', 'masuk_gr' => 0, 'keluar_gr' => 300, 'notas' => [], 'kandang' => collect([(object) ['jurnal' => 'PPH-20261201-1'], (object) ['jurnal' => 'PPH-20261201-2']])],
             (object) ['jenis' => 'opname', 'masuk_gr' => 0, 'keluar_gr' => 200, 'notas' => ['OPG-20261210-000009'], 'kandang' => collect()],
+            (object) ['jenis' => 'opname', 'masuk_gr' => 0, 'keluar_gr' => 50, 'notas' => ['1000'], 'kandang' => collect()],
+            (object) ['jenis' => 'koreksi', 'masuk_gr' => 0, 'keluar_gr' => 999, 'notas' => ['PAKVITOPN-1107'], 'kandang' => collect()],
         ]);
 
         $r = app(KartuStokPakanService::class)->ringkasan($baris);

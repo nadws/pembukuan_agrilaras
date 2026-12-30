@@ -125,7 +125,8 @@ class KartuStokPakanService
     {
         $masuk = $baris->where('jenis', 'masuk');
         $dipakai = $baris->where('jenis', 'dipakai');
-        $opname = $baris->where('jenis', 'opname');
+        // Hanya opname fisik (OPG); koreksi lama dan koreksi lain tidak dihitung di kotak ini.
+        $opname = $baris->where('jenis', 'opname')->filter(fn ($r) => collect($r->notas)->contains(fn ($n) => str_starts_with($n, 'OPG-')));
 
         return [
             'masuk' => ['kali' => $masuk->flatMap(fn ($r) => $r->notas)->unique()->count(), 'gr' => (float) $masuk->sum('masuk_gr')],
@@ -157,11 +158,12 @@ class KartuStokPakanService
      */
     private function hitungKartu(Collection $mutasi): Collection
     {
-        $urutan = ['masuk' => 1, 'dipakai' => 2, 'opname' => 3];
+        $urutan = ['masuk' => 1, 'dipakai' => 2, 'opname' => 3, 'koreksi' => 3];
         $grup = $mutasi
             ->groupBy(function ($row) use ($urutan) {
                 // Keluar tanpa kandang (termasuk koreksi saldo 2023 bernilai negatif) bukan pemakaian.
                 $jenis = match (true) {
+                    str_starts_with((string) $row->no_nota, 'PAKVITOPN') => 'koreksi',
                     $row->h_opname === 'Y' => 'opname',
                     $row->pcs > 0 => 'masuk',
                     (int) $row->id_kandang === 0 => 'opname',

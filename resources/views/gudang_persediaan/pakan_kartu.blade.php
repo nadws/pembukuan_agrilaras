@@ -5,7 +5,7 @@
             $gr = fn ($nilai) => \App\Services\KartuStokPakanService::angka((float) $nilai, $satuan);
             $isi = fn ($nilai) => (float) $nilai != 0 ? $gr($nilai) : '-';
             $labelSatuan = $pakan->kategori === 'pakan' ? ['gr' => 'Gr', 'kg' => 'Kg', 'sak' => 'Sak'][$satuan] : 'Qty';
-            $label = ['masuk' => 'Masuk', 'dipakai' => 'Dipakai', 'opname' => 'Opname / koreksi'];
+            $label = ['masuk' => 'Masuk', 'dipakai' => 'Dipakai', 'opname' => 'Opname / koreksi', 'koreksi' => 'Koreksi lama (PAKVITOPN)'];
             $parameter = fn ($tambahan = []) => array_merge(['tgl1' => $tgl1, 'tgl2' => $tgl2, 'satuan' => $satuan], $tambahan);
         @endphp
         <div class="p-3 p-md-4 bg-white rounded-3">
@@ -52,7 +52,7 @@
             @endif
 
             <div class="row g-2 mb-3">
-                @foreach ([['masuk', 'Masuk'], ['dipakai', 'Keluar (Dipakai)'], ['opname', 'Opname / Koreksi']] as [$kunci, $judul])
+                @foreach ([['masuk', 'Masuk'], ['dipakai', 'Keluar (Dipakai)'], ['opname', 'Opname']] as [$kunci, $judul])
                     <div class="col-6 col-md-4">
                         <div class="border rounded p-2 h-100 position-relative">
                             @if ($kunci === 'opname')
