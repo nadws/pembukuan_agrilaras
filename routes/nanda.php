@@ -29,6 +29,7 @@ use App\Http\Controllers\JurnalPenyesuaianController;
 use App\Http\Controllers\JurnalPerkiraanController;
 use App\Http\Controllers\Laporan_layerController;
 use App\Http\Controllers\LaporanAkhirBulanController;
+use App\Http\Controllers\LaporanClosingController;
 use App\Http\Controllers\LaporanFakturPajakController;
 use App\Http\Controllers\LaporanLabarugiKandangController;
 use App\Http\Controllers\LaporanPendapatanController;
@@ -219,6 +220,9 @@ Route::middleware('auth')->group(function () {
             // Import Accurate: tanggal dan nomor dikirim di body, bukan di URL.
             Route::put('/import-accurate-transaksi', 'updateImporAccurate')->name('import-accurate.update');
             Route::delete('/import-accurate-transaksi', 'destroyImporAccurate')->name('import-accurate.destroy');
+            Route::delete('/import-accurate-baris/{id}', 'destroyImporAccurateBaris')->name('import-accurate-baris.destroy');
+            Route::get('/import-accurate-transaksi/{id}/edit', 'editImporAccurate')->name('import-accurate.edit');
+            Route::put('/import-accurate-transaksi/{id}/lines', 'saveImporAccurate')->name('import-accurate.save');
         });
 
     Route::middleware('auth')->prefix('master/coa-sync')->name('master.coa-sync.')->group(function () {
@@ -795,6 +799,13 @@ Route::controller(LaporanAkhirBulanController::class)->group(function () {
     Route::get('/laporan/akhir-bulan/telur/{jenis}', 'detailTelur')->name('laporan.akhir-bulan.telur-detail');
     Route::post('/laporan/akhir-bulan/kecuali', 'saveExclusions')->name('laporan.akhir-bulan.kecuali-save');
     Route::post('/laporan/akhir-bulan/kode-akun', 'saveKodeAkun')->name('laporan.akhir-bulan.kode-akun-save');
+});
+Route::controller(LaporanClosingController::class)->group(function () {
+    Route::get('/laporan/closing', 'index')->name('laporan.closing');
+    Route::get('/laporan/closing/detail', 'detail')->name('laporan.closing.detail');
+    Route::get('/laporan/closing/nota-ayam', 'notaAyam')->name('laporan.closing.nota-ayam');
+    Route::get('/laporan/closing/nota-telur', 'notaTelur')->name('laporan.closing.nota-telur');
+    Route::get('/laporan/closing/omset', 'omset')->name('laporan.closing.omset');
 });
 Route::controller(LaporanPendapatanController::class)->group(function () {
     Route::get('/laporan/pendapatan', 'index')->name('laporan.pendapatan');

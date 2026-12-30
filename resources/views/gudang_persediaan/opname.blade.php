@@ -18,10 +18,15 @@
             @include('gudang_persediaan.partials.nav')
             @if($errors->any())<div class="alert alert-danger"><strong>Opname belum dapat disimpan.</strong><br>{{ $errors->first() }}</div>@endif
             <div class="opname-info mb-3"><strong>Cara opname:</strong> pilih produk, hitung barang fisik, isi kolom Stok Fisik, periksa selisih, lalu simpan. Produk yang tidak dipilih tidak akan berubah.</div>
+            <div class="d-flex flex-wrap gap-2 mb-3" role="tablist" aria-label="Kategori">
+                @foreach($kategori->sortBy(fn ($k) => $k === 'pakan' ? 0 : 1) as $itemKategori)
+                    <button type="button" class="btn btn-sm kategori-tab {{ $itemKategori === 'pakan' ? 'btn-primary' : 'btn-outline-primary' }}" data-kategori="{{ $itemKategori }}">{{ ucwords(str_replace('_',' ',$itemKategori)) }}</button>
+                @endforeach
+            </div>
             <form method="GET" action="{{ route('gudang-persediaan.opname') }}" class="opname-filter mb-3">
                 <div class="row g-2 align-items-end">
                     <div class="col-md-3"><label class="form-label">Tanggal opname</label><input type="date" name="tanggal" class="form-control" value="{{ $tanggal }}" max="{{ date('Y-m-d') }}"></div>
-                    <div class="col-md-3"><label class="form-label">Kategori</label><select id="categoryFilter" class="form-select"><option value="">Semua kategori</option>@foreach($kategori as $itemKategori)<option value="{{ $itemKategori }}">{{ ucwords(str_replace('_',' ',$itemKategori)) }}</option>@endforeach</select></div>
+                    <input type="hidden" id="categoryFilter" value="pakan">
                     <div class="col-md-3"><label class="form-label">Cari produk</label><input type="search" id="productSearch" class="form-control" placeholder="Nama atau kode produk"></div>
                     <div class="col-md-2"><button class="btn btn-outline-primary w-100"><i class="fas fa-calendar me-1"></i> Ubah Tanggal</button></div>
                     <div class="col-md-1"><button type="button" class="btn btn-success w-100" data-bs-toggle="modal" data-bs-target="#addItemModal"><i class="fas fa-plus me-1"></i> Add Item</button></div>
@@ -104,7 +109,7 @@
                 function filter(){const q=search.value.toLowerCase().trim(), c=category.value;rows.forEach(row=>{row.hidden=!!((q&&!row.dataset.search.includes(q))||(c&&row.dataset.category!==c));});selectVisible.checked=false;}
                 function recalc(row){const system=parseFloat(row.querySelector('.system-stock').dataset.value)||0, physical=parseFloat(row.querySelector('.physical-input').value)||0, diff=physical-system, cell=row.querySelector('.difference');cell.textContent=diff.toLocaleString('id-ID',{maximumFractionDigits:4});cell.className='text-end difference '+(diff<0?'text-danger':diff>0?'text-success':'');}
                 function selected(){const count=document.querySelectorAll('.product-check:checked').length;document.getElementById('selectedCount').textContent=count;document.getElementById('saveOpname').disabled=count===0;}
-                search.addEventListener('input',filter);category.addEventListener('change',filter);selectVisible.addEventListener('change',function(){rows.filter(row=>!row.hidden).forEach(row=>row.querySelector('.product-check').checked=this.checked);selected();});
+                search.addEventListener('input',filter);category.addEventListener('change',filter);filter();document.querySelectorAll('.kategori-tab').forEach(tab=>tab.addEventListener('click',()=>{category.value=tab.dataset.kategori;document.querySelectorAll('.kategori-tab').forEach(t=>{const aktif=t===tab;t.classList.toggle('btn-primary',aktif);t.classList.toggle('btn-outline-primary',!aktif);});filter();}));selectVisible.addEventListener('change',function(){rows.filter(row=>!row.hidden).forEach(row=>row.querySelector('.product-check').checked=this.checked);selected();});
                 document.querySelectorAll('.physical-input').forEach(input=>{recalc(input.closest('tr'));input.addEventListener('input',()=>{const row=input.closest('tr');row.querySelector('.product-check').checked=true;recalc(row);selected();});});document.querySelectorAll('.product-check').forEach(check=>check.addEventListener('change',selected));selected();
                 
                 // Modal search

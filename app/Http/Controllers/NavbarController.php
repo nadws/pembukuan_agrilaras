@@ -377,6 +377,12 @@ class NavbarController extends Controller
                 'deskripsi' => 'Ringkasan saldo piutang bulan lalu dan saldo piutang bulan yang dipilih.',
             ],
             [
+                'judul' => 'Laporan Closing',
+                'route' => 'laporan.closing',
+                'img' => 'report.png',
+                'deskripsi' => 'Closing penjualan telur harian per BJM dan MTD untuk owner.',
+            ],
+            [
                 'judul' => 'Laporan Pendapatan',
                 'route' => 'laporan.pendapatan',
                 'img' => 'invoice.png',
