@@ -42,12 +42,11 @@ class PenjualanAyamTransaksiController extends Controller
     {
         $data = $request->validate([
             'tgl' => ['required', 'date'], 'id_customer' => ['required', 'integer'],
-            'qty' => ['required', 'integer', 'min:1'], 'total_harga' => ['required', 'numeric', 'min:0'], 'keterangan' => ['nullable', 'string', 'max:1000'],
+            'qty' => ['required', 'integer', 'min:1'], 'harga_satuan' => ['required', 'integer', 'min:0'], 'keterangan' => ['nullable', 'string', 'max:1000'],
             'id_akun_pembayaran' => ['required', 'integer', 'exists:akun_perkiraan,id_akun_perkiraan'],
         ]);
-        // Total dibulatkan ke rupiah supaya pelunasan tidak menyisakan sen.
-        $data['total_harga'] = round((float) $data['total_harga']);
-        $data['h_satuan'] = $data['total_harga'] / $data['qty'];
+        // Harga per ekor (rupiah bulat); total = qty × h_satuan, sama dengan yang tampil di form.
+        $data['h_satuan'] = (int) $data['harga_satuan'];
         $urutan = ((int) DB::table('invoice_ayam')->where('lokasi', 'alpa')->max('urutan')) + 1;
         $nota = 'PA-' . $urutan;
         $urutanCustomer = ((int) DB::table('invoice_ayam')->where('lokasi', 'alpa')->where('id_customer', $data['id_customer'])->max('urutan_customer')) + 1;
@@ -76,12 +75,11 @@ class PenjualanAyamTransaksiController extends Controller
     {
         $data = $request->validate([
             'tgl' => ['required', 'date'], 'id_customer' => ['required', 'integer'],
-            'qty' => ['required', 'integer', 'min:1'], 'total_harga' => ['required', 'numeric', 'min:0'], 'keterangan' => ['nullable', 'string', 'max:1000'],
+            'qty' => ['required', 'integer', 'min:1'], 'harga_satuan' => ['required', 'integer', 'min:0'], 'keterangan' => ['nullable', 'string', 'max:1000'],
             'id_akun_pembayaran' => ['required', 'integer', 'exists:akun_perkiraan,id_akun_perkiraan'],
         ]);
-        // Total dibulatkan ke rupiah supaya pelunasan tidak menyisakan sen.
-        $data['total_harga'] = round((float) $data['total_harga']);
-        $data['h_satuan'] = $data['total_harga'] / $data['qty'];
+        // Harga per ekor (rupiah bulat); total = qty × h_satuan, sama dengan yang tampil di form.
+        $data['h_satuan'] = (int) $data['harga_satuan'];
         $old = DB::table('invoice_ayam')->where('no_nota', $noNota)->where('lokasi', 'alpa')->first();
         abort_unless($old, 404);
         $data['status'] = $this->statusPembayaran((int) $data['id_akun_pembayaran']);
