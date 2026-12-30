@@ -245,6 +245,7 @@ Route::middleware('auth')->group(function () {
         ->name('transaksi.penjualan-telur.')
         ->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/export', 'export')->name('export');
             Route::get('/create', 'create')->name('create');
             Route::post('/', 'store')->name('store');
             Route::get('/{noNota}/detail', 'detail')->name('detail');
