@@ -1129,26 +1129,35 @@
             });
         });
 
-        document.addEventListener('click', (e) => {
+        const RINCIAN_URL = @json(route('labaRugiKandang2.rincian'));
+        const FILTER = @json($filter);
+        const isiPanel = (s, rincianHtml) => `
+            <p class="mb-1"><b>Sumber:</b> ${esc(s.dari)}</p>
+            <p class="mb-1"><b>Cara bagi:</b> ${esc(s.cara)}</p>
+            ${s.bobot ? `<p class="mb-1"><b>Dasar bagi kandang ini:</b> ${esc(s.bobot)}</p>` : ''}
+            <p class="mb-3"><b>Hasil kandang ini:</b> Rp ${esc(s.hasil)}</p>
+            <div class="table-responsive"><table class="table table-sm">
+                <thead><tr><th>Tgl</th><th>Data</th><th>Dasar</th><th class="text-end">Rp</th></tr></thead>
+                <tbody>${rincianHtml}</tbody>
+            </table></div>`;
+        document.addEventListener('click', async (e) => {
             const el = e.target.closest('.sumber-cell');
             if (!el) return;
-            {
-                const s = (SUMBER[el.dataset.row] || {})[el.dataset.kandang];
-                if (!s) return;
-                document.getElementById('sumberJudul').textContent = s.judul;
-                const rows = (s.rincian || []).map((r) =>
+            const s = (SUMBER[el.dataset.row] || {})[el.dataset.kandang];
+            if (!s) return;
+            document.getElementById('sumberJudul').textContent = s.judul;
+            document.getElementById('sumberBody').innerHTML = isiPanel(s, '<tr><td colspan="4" class="text-muted">Memuat rincian…</td></tr>');
+            modal.show();
+            try {
+                const url = RINCIAN_URL + '?' + new URLSearchParams({ row: el.dataset.row, kandang: el.dataset.kandang, status: FILTER });
+                const res = await fetch(url, { headers: { Accept: 'application/json' } });
+                const data = await res.json();
+                const rows = (data.rincian || []).map((r) =>
                     `<tr><td>${esc(r.tgl)}</td><td>${esc(r.ket)}</td><td>${esc(r.dasar)}</td><td class="text-end">${esc(r.nilai)}</td></tr>`
                 ).join('') || '<tr><td colspan="4" class="text-muted">Tidak ada rincian</td></tr>';
-                document.getElementById('sumberBody').innerHTML = `
-                    <p class="mb-1"><b>Sumber:</b> ${esc(s.dari)}</p>
-                    <p class="mb-1"><b>Cara bagi:</b> ${esc(s.cara)}</p>
-                    ${s.bobot ? `<p class="mb-1"><b>Dasar bagi kandang ini:</b> ${esc(s.bobot)}</p>` : ''}
-                    <p class="mb-3"><b>Hasil kandang ini:</b> Rp ${esc(s.hasil)}</p>
-                    <div class="table-responsive"><table class="table table-sm">
-                        <thead><tr><th>Tgl</th><th>Data</th><th>Dasar</th><th class="text-end">Rp</th></tr></thead>
-                        <tbody>${rows}</tbody>
-                    </table></div>`;
-                modal.show();
+                document.getElementById('sumberBody').innerHTML = isiPanel(s, rows);
+            } catch (err) {
+                document.getElementById('sumberBody').innerHTML = isiPanel(s, '<tr><td colspan="4" class="text-danger">Gagal memuat rincian</td></tr>');
             }
         });
     })();

@@ -835,6 +835,7 @@ Route::controller(AkunPerkiraanController::class)->group(function () {
     Route::get('/labaRugiKandang', 'labaRugiKandang')->name('labaRugiKandang');
     Route::get('/labaRugiKandang2', 'labaRugiKandang2')->name('labaRugiKandang2');
     Route::get('/laba-rugi-kandang2', 'labaRugiKandang2')->name('laba-rugi-kandang2');
+    Route::get('/laba-rugi-kandang2/rincian', 'labaRugiKandang2Rincian')->name('labaRugiKandang2.rincian');
     Route::get('/labaRugiKandang_view', 'getLabaRugiData')->name('labaRugiKandang_view');
     Route::post('/importHpp', 'importHpp')->name('importHpp');
     Route::post('/importBiaya', 'importBiaya')->name('importBiaya');

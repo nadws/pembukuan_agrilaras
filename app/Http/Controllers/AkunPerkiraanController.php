@@ -415,18 +415,39 @@ class AkunPerkiraanController extends Controller
     }
     public function labaRugiKandang2(Request $r, LabaRugiKandangService $labaRugiKandang)
     {
-        $data = $labaRugiKandang->hitungSemuaKandang();
+        $status = $r->query('status') === 'semua' ? 'semua' : 'aktif';
+        $data = $this->dataLabaRugiKandang2($labaRugiKandang, $status);
+        $data['filter'] = $status;
 
-        // Filter tampilan kolom: 'semua' (default) atau 'aktif' (kandang yang belum selesai saja).
-        $filter = $r->query('status') === 'semua' ? 'semua' : 'aktif';
-        if ($filter === 'aktif') {
-            $data['kandang'] = $data['kandang']->filter(fn ($k) => $k->selesai !== 'Y')->values();
+        // Rincian per sel dimuat saat diklik (lihat labaRugiKandang2Rincian), supaya halaman tidak berat.
+        $ringkas = [];
+        foreach ($data['sumber'] as $row => $isi) {
+            foreach ($isi as $id => $item) {
+                $ringkas[$row][$id] = is_array($item) ? array_diff_key($item, ['rincian' => true]) : $item;
+            }
         }
-        $data['filter'] = $filter;
+        $data['sumber'] = $ringkas;
 
         return view('akun-perkiraan.laba-rugi-kandang2', $data);
     }
 
+    public function labaRugiKandang2Rincian(Request $r, LabaRugiKandangService $labaRugiKandang)
+    {
+        $status = $r->query('status') === 'semua' ? 'semua' : 'aktif';
+        $data = $this->dataLabaRugiKandang2($labaRugiKandang, $status);
+        $s = $data['sumber'][(string) $r->query('row')][(string) $r->query('kandang')] ?? null;
+
+        return response()->json(['rincian' => $s['rincian'] ?? []]);
+    }
+
+    private function dataLabaRugiKandang2(LabaRugiKandangService $labaRugiKandang, string $status): array
+    {
+        return \Illuminate\Support\Facades\Cache::remember(
+            'laba-rugi-kandang2|'.$status.'|'.date('Y-m-d'),
+            600,
+            fn () => $labaRugiKandang->hitungSemuaKandang(null, $status)
+        );
+    }
     public function getLabaRugiData(Request $r, LabaRugiKandangService $labaRugiKandang)
     {
         $kandang = DB::table('kandang')->where('id_kandang', $r->id_kandang)->first();

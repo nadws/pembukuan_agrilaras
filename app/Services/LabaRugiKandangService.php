@@ -625,13 +625,14 @@ class LabaRugiKandangService
     /**
      * Laba rugi per kandang tanpa filter tanggal awal. Setiap kandang dihitung
      * dari pakan pertamanya sampai $tgl2 (sama seperti laporan layer), lalu
-     * kolom-kolomnya digabung menjadi satu tabel.
+     * kolom-kolomnya digabung. Status 'aktif' hanya menghitung kandang yang
+     * belum selesai, sehingga kandang selesai tidak ikut dihitung.
      */
-    public function hitungSemuaKandang(?string $tgl2 = null): array
+    public function hitungSemuaKandang(?string $tgl2 = null, string $status = 'semua'): array
     {
         $tgl2 = $tgl2 ?: date('Y-m-d');
 
-        $daftar = DB::table('kandang as k')
+        $semua = DB::table('kandang as k')
             ->joinSub(
                 DB::table('tb_pakan_perencanaan')
                     ->select('id_kandang', DB::raw('MIN(tgl) as mulai'))
@@ -646,11 +647,15 @@ class LabaRugiKandangService
             ->orderBy('k.nm_kandang', 'ASC')
             ->get();
 
-        if ($daftar->isEmpty()) {
-            return $this->hitung(null, $tgl2) + ['kandang' => $daftar, 'tgl1' => null, 'tgl2' => $tgl2];
+        if ($semua->isEmpty()) {
+            return $this->hitung(null, $tgl2) + ['kandang' => $semua, 'tgl1' => null, 'tgl2' => $tgl2];
         }
 
-        $awal = $daftar->min('mulai');
+        $daftar = $status === 'aktif'
+            ? $semua->where('selesai', '!=', 'Y')->values()
+            : $semua;
+
+        $awal = $semua->min('mulai');
         $umumRef = null;
         $gabung = [];
 
@@ -681,7 +686,18 @@ class LabaRugiKandangService
             gc_collect_cycles();
         }
 
-        // Penjualan umum (tidak dibagi ke kandang) dihitung dari kandang paling awal.
+        // Penjualan umum (tidak dibagi ke kandang) dihitung dari kandang paling awal
+        // di seluruh daftar, walau kandang itu sendiri tidak ditampilkan.
+        if ($umumRef === null) {
+            $r = $this->hitung($awal, $tgl2);
+            $umumRef = [
+                'totalPerKategori' => $r['totalPerKategori'],
+                'sumber' => array_map(fn ($s) => ['all' => $s['all'] ?? null], $r['sumber']),
+            ];
+            unset($r);
+            gc_collect_cycles();
+        }
+
         $umum = (float) ($umumRef['totalPerKategori']['jual_umum'] ?? 0);
         $rp = fn ($n) => number_format((float) $n, 0, ',', '.');
         $sumber = $gabung['sumber'] ?? [];
