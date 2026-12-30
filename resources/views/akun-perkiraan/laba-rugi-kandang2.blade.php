@@ -642,7 +642,16 @@
         <div class="report-toolbar">
             <div class="report-title">
                 <h1>Laba Rugi Kandang</h1>
-                <p>Periode {{ tanggal($tgl1) }} sampai {{ tanggal($tgl2) }}</p>
+                <p>Per {{ tanggal($tgl2) }} &middot; tiap kandang dihitung dari pakan pertamanya</p>
+            </div>
+
+            <div class="kandang-toggle" style="display:flex; gap:6px; align-items:center; margin: 8px 0;">
+                <span style="font-size:12px; color:#64748b;">Tampilkan:</span>
+                <a href="{{ route('labaRugiKandang2', ['status' => 'aktif']) }}"
+                    class="btn btn-sm {{ $filter === 'aktif' ? 'btn-primary' : 'btn-outline-primary' }}">Kandang aktif</a>
+                <a href="{{ route('labaRugiKandang2', ['status' => 'semua']) }}"
+                    class="btn btn-sm {{ $filter === 'semua' ? 'btn-primary' : 'btn-outline-primary' }}">Semua kandang</a>
+                <span style="font-size:12px; color:#64748b;">({{ $kandang->count() }} kandang)</span>
             </div>
 
             <div class="report-nav">
@@ -657,20 +666,6 @@
                     </li>
                 </ul>
             </div>
-
-            <form action="{{ route('labaRugiKandang2') }}" method="get" class="period-filter">
-                <div class="date-field">
-                    <label for="tgl1">Dari tanggal</label>
-                    <input type="date" id="tgl1" class="form-control" name="tgl1"
-                        value="{{ $tgl1 }}">
-                </div>
-                <div class="date-field">
-                    <label for="tgl2">Sampai tanggal</label>
-                    <input type="date" id="tgl2" class="form-control" name="tgl2"
-                        value="{{ $tgl2 }}">
-                </div>
-                <button type="submit" class="btn btn-primary">Filter</button>
-            </form>
         </div>
 
         <div class="tab-content" id="myTabContent">
@@ -685,13 +680,37 @@
                             <tr>
                                 <th class="text-center dhead">Ket</th>
                                 @foreach ($kandang as $k)
-                                    <th class="text-center dhead">{{ $k->nm_kandang }}</th>
+                                    <th class="text-center dhead" style="min-width: 96px;">
+                                        <div style="font-weight: 700; letter-spacing: .02em;">{{ $k->nm_kandang }}</div>
+                                        @if ($k->selesai === 'Y')
+                                            <span title="Selesai{{ $k->chick_out ? ' pada '.date('d/m/Y', strtotime($k->chick_out)) : '' }}"
+                                                style="display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 1px 8px; border-radius: 999px; font-size: 10px; font-weight: 600; line-height: 1.6; white-space: nowrap; background: rgba(255,255,255,.16); color: #e2e8f0;">
+                                                <span style="width: 6px; height: 6px; border-radius: 50%; background: #cbd5e1;"></span>
+                                                Selesai
+                                            </span>
+                                        @else
+                                            <span title="Masih berjalan"
+                                                style="display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 1px 8px; border-radius: 999px; font-size: 10px; font-weight: 600; line-height: 1.6; white-space: nowrap; background: rgba(34,197,94,.22); color: #bbf7d0;">
+                                                <span style="width: 6px; height: 6px; border-radius: 50%; background: #4ade80;"></span>
+                                                Aktif
+                                            </span>
+                                        @endif
+                                    </th>
                                 @endforeach
                                 <th class="text-center dhead">Total</th>
                             </tr>
                         </thead>
 
                         <tbody>
+                            <tr>
+                                <td class="td_layer">Tgl masuk</td>
+                                @foreach ($kandang as $k)
+                                    <td class="text-end">
+                                        {{ $k->mulai ? date('d/m/Y', strtotime($k->mulai)) : '-' }}
+                                    </td>
+                                @endforeach
+                                <td></td>
+                            </tr>
                             <tr>
                                 <td class="td_layer">Ayam Awal</td>
                                 @foreach ($kandang as $k)
@@ -941,9 +960,7 @@
                                 @foreach ($kandang as $k)
                                     @php
                                         $biaya_operasional =
-                                            $stokAwalTotal > 0
-                                                ? ($biayaOperasionalTotal / $stokAwalTotal) * $k->stok_awal
-                                                : 0;
+                                            ($nilaiKandang['operasional'][$k->id_kandang] ?? 0);
                                         $ttl_biaya_operasional += $biaya_operasional;
                                     @endphp
                                     <td class="td_layer text-end">
@@ -953,6 +970,36 @@
                                 <td class="text-end td_layer">
                                     {{ number_format($ttl_biaya_operasional, 0) }}
                                 </td>
+                            </tr>
+
+                            <tr>
+                                <td class="td_layer">Biaya penyusutan</td>
+                                @php
+                                    $ttl_biaya_lain = 0;
+                                @endphp
+                                @foreach ($kandang as $k)
+                                    @php
+                                        $biaya_lain = $nilaiKandang['penyusutan_lain'][$k->id_kandang] ?? 0;
+                                        $ttl_biaya_lain += $biaya_lain;
+                                    @endphp
+                                    <td class="td_layer text-end">{{ number_format($biaya_lain, 0) }}</td>
+                                @endforeach
+                                <td class="text-end td_layer">{{ number_format($ttl_biaya_lain, 0) }}</td>
+                            </tr>
+
+                            <tr>
+                                <td class="td_layer">Biaya penyusutan bangunan</td>
+                                @php
+                                    $ttl_biaya_bangunan = 0;
+                                @endphp
+                                @foreach ($kandang as $k)
+                                    @php
+                                        $biaya_bangunan = $nilaiKandang['penyusutan_bangunan'][$k->id_kandang] ?? 0;
+                                        $ttl_biaya_bangunan += $biaya_bangunan;
+                                    @endphp
+                                    <td class="td_layer text-end">{{ number_format($biaya_bangunan, 0) }}</td>
+                                @endforeach
+                                <td class="text-end td_layer">{{ number_format($ttl_biaya_bangunan, 0) }}</td>
                             </tr>
 
                             <tr class="summary-row">
@@ -973,11 +1020,9 @@
                                             : $vaksin[$k->id_kandang]->ttl_rp;
                                         $rak = $nilaiKandang['rak'][$k->id_kandang] ?? 0;
                                         $operasional =
-                                            $stokAwalTotal > 0
-                                                ? ($biayaOperasionalTotal / $stokAwalTotal) * $k->stok_awal
-                                                : 0;
+                                            ($nilaiKandang['operasional'][$k->id_kandang] ?? 0);
 
-                                        $ttl_biaya = $pakan + $vitamin + $vaksinValue + $rak + $operasional;
+                                        $ttl_biaya = $pakan + $vitamin + $vaksinValue + $rak + $operasional + ($nilaiKandang['penyusutan_lain'][$k->id_kandang] ?? 0) + ($nilaiKandang['penyusutan_bangunan'][$k->id_kandang] ?? 0);
                                         $ttl_semua_biaya += $ttl_biaya;
                                     @endphp
                                     <th class="td_layer text-end">{{ number_format($ttl_biaya, 0) }}</th>
@@ -1003,11 +1048,9 @@
                                             : $vaksin[$k->id_kandang]->ttl_rp;
                                         $rak = $nilaiKandang['rak'][$k->id_kandang] ?? 0;
                                         $operasional =
-                                            $stokAwalTotal > 0
-                                                ? ($biayaOperasionalTotal / $stokAwalTotal) * $k->stok_awal
-                                                : 0;
+                                            ($nilaiKandang['operasional'][$k->id_kandang] ?? 0);
 
-                                        $ttl_biaya1 = $pakan + $vitamin + $vaksinValue + $rak + $operasional;
+                                        $ttl_biaya1 = $pakan + $vitamin + $vaksinValue + $rak + $operasional + ($nilaiKandang['penyusutan_lain'][$k->id_kandang] ?? 0) + ($nilaiKandang['penyusutan_bangunan'][$k->id_kandang] ?? 0);
 
                                         $telur = $nilaiKandang['jual_telur'][$k->id_kandang] ?? 0;
                                         $ayam = $nilaiKandang['jual_ayam'][$k->id_kandang] ?? 0;

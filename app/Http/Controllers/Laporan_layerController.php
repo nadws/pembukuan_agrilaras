@@ -64,6 +64,17 @@ class Laporan_layerController extends Controller
                 ->selectRaw('MIN(s.tgl) as tgl')
                 ->pluck('tgl', 's.id_kandang'),
         ];
+        // Filter tampilan baris kandang: 'semua' (default) atau 'aktif' (kandang yang belum selesai).
+        $status = $r->query('status') === 'semua' ? 'semua' : 'aktif';
+        if ($status === 'aktif') {
+            $kandangAktif = DB::table('kandang')->where('selesai', '!=', 'Y')->pluck('nm_kandang')->all();
+            $data['kandang'] = array_values(array_filter(
+                $data['kandang'],
+                fn ($k) => in_array($k->nm_kandang, $kandangAktif, true)
+            ));
+        }
+        $data['status'] = $status;
+
         return view('laporan.layer2', $data);
     }
 

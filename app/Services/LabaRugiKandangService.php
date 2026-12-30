@@ -20,7 +20,7 @@ class LabaRugiKandangService
      */
     public function hitung($tgl1 = null, $tgl2 = null): array
     {
-        $tgl1 = $tgl1 ?: date('Y-m-01');
+        $tgl1 = $tgl1 ?: '2020-01-01';
         $tgl2 = $tgl2 ?: date('Y-m-t');
 
         /*
@@ -219,6 +219,13 @@ class LabaRugiKandangService
             ->whereIn('tipe_akun', ['COGS', 'EXPS', 'OEXP'])
             ->sum(fn ($row) => (float) $row->debit - (float) $row->kredit);
 
+        // Penyusutan (600040) tidak masuk biaya operasional, tampil sebagai baris sendiri.
+        // Penyusutan bangunan = 600040-01. Sisanya (peralatan 600040-03, kendaraan -02, inventaris -04, mesin -05, dan induk 600040) = biaya penyusutan.
+        $penyusutanBangunan = (float) ($nilaiKode['600040-01'] ?? 0);
+        $penyusutanLain = (float) $nilaiKode
+            ->filter(fn ($nilai, $kode) => str_starts_with((string) $kode, '600040') && $kode !== '600040-01')
+            ->sum();
+
         $pemakaianProduk = DB::table('stok_produk_perencanaan as s')
             ->join('tb_produk_perencanaan as p', 'p.id_produk', '=', 's.id_pakan')
             ->whereBetween('s.tgl', [$tgl1, $tgl2])
@@ -281,7 +288,9 @@ class LabaRugiKandangService
             - $totalPerKategori['vitamin']
             - $totalPerKategori['vaksin']
             - $totalPerKategori['rak']
-            - $totalPerKategori['pendapatan_lain'];
+            - $totalPerKategori['pendapatan_lain']
+            - $penyusutanLain
+            - $penyusutanBangunan;
         $biayaOperasionalTotal = $totalPerKategori['operasional'];
 
         $nilaiKandang = [
@@ -293,6 +302,8 @@ class LabaRugiKandangService
             'vaksin' => [],
             'rak' => $bagi($totalPerKategori['rak'], $bobotRak),
             'operasional' => $bagi($totalPerKategori['operasional'], $bobotUmum),
+            'penyusutan_lain' => $bagi($penyusutanLain, $bobotUmum),
+            'penyusutan_bangunan' => $bagi($penyusutanBangunan, $bobotUmum),
         ];
 
         // Gunakan total dari jurnal_perkiraan agar biaya pakan, vitamin
@@ -344,6 +355,8 @@ class LabaRugiKandangService
             ->groupBy('id_kandang');
         $akunBiaya = $nilaiJurnal
             ->whereIn('tipe_akun', ['COGS', 'EXPS', 'OEXP'])
+            // Penyusutan (600040) tidak termasuk operasional; dikurangkan sebagai baris sendiri di bawah.
+            ->reject(fn ($r) => str_starts_with((string) $r->kode_perkiraan, '600040'))
             ->map(fn ($r) => ['tgl' => '', 'ket' => $r->kode_perkiraan.' '.$r->nama, 'dasar' => '', 'nilai' => $rp((float) $r->debit - (float) $r->kredit)])
             ->values()
             ->all();
@@ -406,6 +419,7 @@ class LabaRugiKandangService
                         ['tgl' => '', 'ket' => '− Vaksin (dari stok, lihat baris Vaksin)', 'dasar' => '', 'nilai' => '− '.$rp($totalPerKategori['vaksin'])],
                         ['tgl' => '', 'ket' => '− Rak telur (lihat baris Rak telur)', 'dasar' => '', 'nilai' => '− '.$rp($totalPerKategori['rak'])],
                         ['tgl' => '', 'ket' => '− Pendapatan lain (OINC)', 'dasar' => '', 'nilai' => '− '.$rp($totalPerKategori['pendapatan_lain'])],
+                        ['tgl' => '', 'ket' => '− Penyusutan (lihat baris Biaya penyusutan dan Biaya penyusutan bangunan)', 'dasar' => '', 'nilai' => '− '.$rp($penyusutanLain + $penyusutanBangunan)],
                         ['tgl' => '', 'ket' => 'Biaya operasional semua kandang', 'dasar' => '', 'nilai' => $rp($totalPerKategori['operasional'])],
                         ['tgl' => '', 'ket' => 'Bagian kandang ini', 'dasar' => 'stok awal '.$rp($bobotUmum[$id]).' ÷ total stok awal '.$rp($sumBobot['operasional']), 'nilai' => $rp($nilaiKandang['operasional'][$id] ?? 0)],
                     ]
@@ -607,5 +621,128 @@ class LabaRugiKandangService
             'stokAwalTotal',
             'biayaOperasionalTotal', 'nilaiKandang', 'totalPerKategori', 'totalPendapatanJurnal', 'totalBiayaJurnal'
         );
+    }
+    /**
+     * Laba rugi per kandang tanpa filter tanggal awal. Setiap kandang dihitung
+     * dari pakan pertamanya sampai $tgl2 (sama seperti laporan layer), lalu
+     * kolom-kolomnya digabung menjadi satu tabel.
+     */
+    public function hitungSemuaKandang(?string $tgl2 = null): array
+    {
+        $tgl2 = $tgl2 ?: date('Y-m-d');
+
+        $daftar = DB::table('kandang as k')
+            ->joinSub(
+                DB::table('tb_pakan_perencanaan')
+                    ->select('id_kandang', DB::raw('MIN(tgl) as mulai'))
+                    ->groupBy('id_kandang'),
+                'p',
+                'p.id_kandang',
+                '=',
+                'k.id_kandang'
+            )
+            ->whereDate('p.mulai', '<=', $tgl2)
+            ->select('k.*', 'p.mulai')
+            ->orderBy('k.nm_kandang', 'ASC')
+            ->get();
+
+        if ($daftar->isEmpty()) {
+            return $this->hitung(null, $tgl2) + ['kandang' => $daftar, 'tgl1' => null, 'tgl2' => $tgl2];
+        }
+
+        $awal = $daftar->min('mulai');
+        $umumRef = null;
+        $gabung = [];
+
+        foreach ($daftar as $k) {
+            $r = $this->hitung($k->mulai, $tgl2);
+
+            if ($umumRef === null && $k->mulai === $awal) {
+                $umumRef = [
+                    'totalPerKategori' => $r['totalPerKategori'],
+                    'sumber' => array_map(fn ($s) => ['all' => $s['all'] ?? null], $r['sumber']),
+                ];
+            }
+
+            foreach ($r as $var => $val) {
+                if (in_array($var, ['kandang', 'tgl1', 'tgl2'], true)) {
+                    continue;
+                }
+                if ($val instanceof \Illuminate\Support\Collection) {
+                    $val = $val->all();
+                }
+                if (! is_array($val)) {
+                    continue;
+                }
+                $gabung[$var] = array_replace_recursive($gabung[$var] ?? [], $this->ambilKandang($val, $k, 2));
+            }
+
+            unset($r, $val);
+            gc_collect_cycles();
+        }
+
+        // Penjualan umum (tidak dibagi ke kandang) dihitung dari kandang paling awal.
+        $umum = (float) ($umumRef['totalPerKategori']['jual_umum'] ?? 0);
+        $rp = fn ($n) => number_format((float) $n, 0, ',', '.');
+        $sumber = $gabung['sumber'] ?? [];
+
+        foreach ($sumber as $row => $isi) {
+            $dasar = $umumRef['sumber'][$row]['all'] ?? null;
+            if ($dasar === null) {
+                continue;
+            }
+            if (! isset($gabung['nilaiKandang'][$row])) {
+                $sumber[$row]['all'] = $dasar;
+                continue;
+            }
+
+            $total = 0.0;
+            $rincian = [];
+            foreach ($daftar as $k) {
+                $v = (float) ($gabung['nilaiKandang'][$row][$k->id_kandang] ?? 0);
+                $total += $v;
+                $rincian[] = ['tgl' => '', 'ket' => $k->nm_kandang, 'nilai' => $rp($v)];
+            }
+            if (in_array($row, ['total_pendapatan', 'laba'], true)) {
+                $total += $umum;
+                $rincian[] = ['tgl' => '', 'ket' => 'Penjualan umum', 'nilai' => $rp($umum)];
+            }
+            $sumber[$row]['all'] = [
+                'judul' => $dasar['judul'],
+                'dari' => $dasar['dari'],
+                'cara' => 'Jumlah semua kandang',
+                'bobot' => '',
+                'hasil' => $rp($total),
+                'rincian' => $rincian,
+            ];
+        }
+
+        $gabung['sumber'] = $sumber;
+        $gabung['kandang'] = $daftar;
+        $gabung['tgl1'] = $awal;
+        $gabung['tgl2'] = $tgl2;
+        $gabung['totalPerKategori'] = $umumRef['totalPerKategori'] ?? [];
+
+        return $gabung;
+    }
+
+    /**
+     * Ambil hanya isi yang berkaitan dengan satu kandang (kunci id atau nama).
+     */
+    private function ambilKandang(array $nilai, object $k, int $kedalaman): array
+    {
+        $hasil = [];
+        foreach ($nilai as $kunci => $item) {
+            if ((string) $kunci === (string) $k->id_kandang || (string) $kunci === (string) $k->nm_kandang) {
+                $hasil[$kunci] = $item;
+            } elseif (is_array($item) && $kedalaman > 1) {
+                $sub = $this->ambilKandang($item, $k, $kedalaman - 1);
+                if ($sub !== []) {
+                    $hasil[$kunci] = $sub;
+                }
+            }
+        }
+
+        return $hasil;
     }
 }

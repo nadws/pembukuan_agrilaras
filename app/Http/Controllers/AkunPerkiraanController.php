@@ -415,7 +415,16 @@ class AkunPerkiraanController extends Controller
     }
     public function labaRugiKandang2(Request $r, LabaRugiKandangService $labaRugiKandang)
     {
-        return view('akun-perkiraan.laba-rugi-kandang2', $labaRugiKandang->hitung($r->tgl1, $r->tgl2));
+        $data = $labaRugiKandang->hitungSemuaKandang();
+
+        // Filter tampilan kolom: 'semua' (default) atau 'aktif' (kandang yang belum selesai saja).
+        $filter = $r->query('status') === 'semua' ? 'semua' : 'aktif';
+        if ($filter === 'aktif') {
+            $data['kandang'] = $data['kandang']->filter(fn ($k) => $k->selesai !== 'Y')->values();
+        }
+        $data['filter'] = $filter;
+
+        return view('akun-perkiraan.laba-rugi-kandang2', $data);
     }
 
     public function getLabaRugiData(Request $r, LabaRugiKandangService $labaRugiKandang)
@@ -483,7 +492,11 @@ class AkunPerkiraanController extends Controller
             ->first();
         $kg_pakan_kuml = ((float) ($kg_pakan->kg_pakan_kuml ?? 0)) / 1000;
 
-        $total_biaya = $biaya_pakan + $biaya_vitamin + $rak + $biaya_oper + $biaya_vaksin;
+        // Penyusutan tampil sebagai baris sendiri (sama seperti laba rugi kandang).
+        $penyusutanLain = (float) ($nilaiKandang['penyusutan_lain'][$idKandang] ?? 0);
+        $penyusutanBangunan = (float) ($nilaiKandang['penyusutan_bangunan'][$idKandang] ?? 0);
+
+        $total_biaya = $biaya_pakan + $biaya_vitamin + $rak + $biaya_oper + $biaya_vaksin + $penyusutanLain + $penyusutanBangunan;
 
         $rata_pakan = $kg_pakan_kuml > 0 ? $biaya_pakan / $kg_pakan_kuml : 0;
         $fcrk = $ttl_telur > 0 ? $kg_pakan_kuml / $ttl_telur : 0;
@@ -504,6 +517,8 @@ class AkunPerkiraanController extends Controller
             'biaya_vaksin' => number_format($biaya_vaksin, 0),
             'biaya_rak' => number_format($rak, 0),
             'biaya_oper' => number_format($biaya_oper, 0),
+            'biaya_penyusutan' => number_format($penyusutanLain, 0),
+            'biaya_penyusutan_bangunan' => number_format($penyusutanBangunan, 0),
 
             'laba' => number_format($penjualan_telur - $total_biaya, 0),
             'rata' => number_format($ttl_telur == 0 ? 0 : ($penjualan_telur - $total_biaya) / $ttl_telur, 0),

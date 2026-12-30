@@ -449,6 +449,7 @@ class LaporanLayerModel extends Model
             '5101-03', // Vitamin/obat
             '5101-04', // Pakan
             '5102-02', // Vaksin
+            '600040', // Penyusutan (baris sendiri: peralatan dan bangunan)
         ];
 
         $excludeIds = [];

@@ -1273,6 +1273,14 @@
             </div>
         </div>
 
+        <div class="kandang-toggle" style="display:flex; gap:6px; align-items:center; margin: 8px 0;">
+            <span style="font-size:12px; color:#64748b;">Tampilkan:</span>
+            <a href="{{ route('laporan_layer', ['tgl' => $tgl, 'status' => 'aktif']) }}"
+                class="btn btn-sm {{ $status === 'aktif' ? 'btn-primary' : 'btn-outline-primary' }}">Kandang aktif</a>
+            <a href="{{ route('laporan_layer', ['tgl' => $tgl, 'status' => 'semua']) }}"
+                class="btn btn-sm {{ $status === 'semua' ? 'btn-primary' : 'btn-outline-primary' }}">Semua kandang</a>
+        </div>
+
         <div class="table-responsive table-container">
 
             <table style="text-align: center; " class="table_layer" width="100%">
@@ -1541,6 +1549,16 @@
                                             title="Operasional LRK2 dibagi proporsi populasi awal, sudah termasuk HPP ayam/pullet bertahap (5101-02)">
                                             B Operasional</td>
                                         <td align="left">:<span class="txt-b_oper"></span></td>
+                                    </tr>
+                                    <tr>
+                                        <td align="left" data-bs-toggle="tooltip" data-bs-placement="top"
+                                            title="Penyusutan peralatan, kendaraan, inventaris, dan mesin (600040 selain bangunan)">B Penyusutan</td>
+                                        <td align="left">:<span class="txt-b_penyusutan"></span></td>
+                                    </tr>
+                                    <tr>
+                                        <td align="left" data-bs-toggle="tooltip" data-bs-placement="top"
+                                            title="Penyusutan bangunan (600040-01)">B Penyusutan bangunan</td>
+                                        <td align="left">:<span class="txt-b_penyusutan_bangunan"></span></td>
                                     </tr>
                                     <tr>
                                         <td align="left" data-bs-toggle="tooltip" data-bs-placement="top"
@@ -1970,6 +1988,12 @@
 
                         $row.find('.txt-b_oper')
                             .text(response.biaya_oper ?? 0);
+
+                        $row.find('.txt-b_penyusutan')
+                            .text(response.biaya_penyusutan ?? 0);
+
+                        $row.find('.txt-b_penyusutan_bangunan')
+                            .text(response.biaya_penyusutan_bangunan ?? 0);
 
                         /*
                          * Profit - B tampilan = laba dari server dikurangi
