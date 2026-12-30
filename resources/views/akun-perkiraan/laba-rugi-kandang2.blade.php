@@ -464,6 +464,50 @@
                 grid-column: 1;
             }
 
+            .kandang-seg {
+                display: inline-flex;
+                align-items: center;
+                gap: 10px;
+                margin: 8px 0;
+                flex-wrap: wrap;
+            }
+
+            .kandang-seg-label,
+            .kandang-seg-count {
+                font-size: 12px;
+                font-weight: 600;
+                color: #64748b;
+            }
+
+            .kandang-seg-group {
+                display: inline-flex;
+                padding: 3px;
+                border-radius: 10px;
+                background: #e9eefb;
+                border: 1px solid #d5ddf3;
+            }
+
+            .kandang-seg-btn {
+                padding: 5px 14px;
+                border-radius: 7px;
+                font-size: 13px;
+                font-weight: 600;
+                color: #475569;
+                text-decoration: none;
+                white-space: nowrap;
+                transition: background .15s, color .15s;
+            }
+
+            .kandang-seg-btn:hover {
+                color: #1e3a8a;
+                background: rgba(255, 255, 255, .6);
+            }
+
+            .kandang-seg-btn.is-active {
+                background: #4a5fc1;
+                color: #fff;
+                box-shadow: 0 1px 3px rgba(30, 58, 138, .25);
+            }
             .report-toolbar .report-nav {
                 grid-column: 2;
             }
@@ -645,13 +689,15 @@
                 <p>Per {{ tanggal($tgl2) }} &middot; tiap kandang dihitung dari pakan pertamanya</p>
             </div>
 
-            <div class="kandang-toggle" style="display:flex; gap:6px; align-items:center; margin: 8px 0;">
-                <span style="font-size:12px; color:#64748b;">Tampilkan:</span>
-                <a href="{{ route('labaRugiKandang2', ['status' => 'aktif']) }}"
-                    class="btn btn-sm {{ $filter === 'aktif' ? 'btn-primary' : 'btn-outline-primary' }}">Kandang aktif</a>
-                <a href="{{ route('labaRugiKandang2', ['status' => 'semua']) }}"
-                    class="btn btn-sm {{ $filter === 'semua' ? 'btn-primary' : 'btn-outline-primary' }}">Semua kandang</a>
-                <span style="font-size:12px; color:#64748b;">({{ $kandang->count() }} kandang)</span>
+            <div class="kandang-seg">
+                <span class="kandang-seg-label">Tampilkan</span>
+                <div class="kandang-seg-group" role="tablist">
+                    <a href="{{ route('labaRugiKandang2', ['status' => 'aktif']) }}"
+                        class="kandang-seg-btn {{ $filter === 'aktif' ? 'is-active' : '' }}">Kandang aktif</a>
+                    <a href="{{ route('labaRugiKandang2', ['status' => 'semua']) }}"
+                        class="kandang-seg-btn {{ $filter === 'semua' ? 'is-active' : '' }}">Semua kandang</a>
+                </div>
+                <span class="kandang-seg-count">{{ $kandang->count() }} kandang</span>
             </div>
 
             <div class="report-nav">
