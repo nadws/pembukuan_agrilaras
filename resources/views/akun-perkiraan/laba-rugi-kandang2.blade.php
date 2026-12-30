@@ -128,7 +128,51 @@
                 padding: 6px;
             }
         }
-    </style>
+                .kandang-seg {
+                display: inline-flex;
+                align-items: center;
+                gap: 10px;
+                margin: 8px 0;
+                flex-wrap: wrap;
+            }
+
+            .kandang-seg-label,
+            .kandang-seg-count {
+                font-size: 12px;
+                font-weight: 600;
+                color: #64748b;
+            }
+
+            .kandang-seg-group {
+                display: inline-flex;
+                padding: 3px;
+                border-radius: 10px;
+                background: #e9eefb;
+                border: 1px solid #d5ddf3;
+            }
+
+            .kandang-seg-btn {
+                padding: 5px 14px;
+                border-radius: 7px;
+                font-size: 13px;
+                font-weight: 600;
+                color: #475569;
+                text-decoration: none;
+                white-space: nowrap;
+                transition: background .15s, color .15s;
+            }
+
+            .kandang-seg-btn:hover {
+                color: #1e3a8a;
+                background: rgba(255, 255, 255, .6);
+            }
+
+            .kandang-seg-btn.is-active {
+                background: #4a5fc1;
+                color: #fff;
+                box-shadow: 0 1px 3px rgba(30, 58, 138, .25);
+            }
+</style>
 
     <style>
         :root {
@@ -464,50 +508,6 @@
                 grid-column: 1;
             }
 
-            .kandang-seg {
-                display: inline-flex;
-                align-items: center;
-                gap: 10px;
-                margin: 8px 0;
-                flex-wrap: wrap;
-            }
-
-            .kandang-seg-label,
-            .kandang-seg-count {
-                font-size: 12px;
-                font-weight: 600;
-                color: #64748b;
-            }
-
-            .kandang-seg-group {
-                display: inline-flex;
-                padding: 3px;
-                border-radius: 10px;
-                background: #e9eefb;
-                border: 1px solid #d5ddf3;
-            }
-
-            .kandang-seg-btn {
-                padding: 5px 14px;
-                border-radius: 7px;
-                font-size: 13px;
-                font-weight: 600;
-                color: #475569;
-                text-decoration: none;
-                white-space: nowrap;
-                transition: background .15s, color .15s;
-            }
-
-            .kandang-seg-btn:hover {
-                color: #1e3a8a;
-                background: rgba(255, 255, 255, .6);
-            }
-
-            .kandang-seg-btn.is-active {
-                background: #4a5fc1;
-                color: #fff;
-                box-shadow: 0 1px 3px rgba(30, 58, 138, .25);
-            }
             .report-toolbar .report-nav {
                 grid-column: 2;
             }
