@@ -193,6 +193,7 @@ class GudangPersediaanController extends Controller
             'baris' => $baris,
             'akhir' => $baris->last() ?? $awal,
             'belumDatang' => $service->belumDatang($idPakan),
+            'ringkasan' => $service->ringkasan($baris),
             'satuan' => $pakan->kategori === 'pakan' ? $this->satuanTampilan($request) : 'gr',
         ]);
     }

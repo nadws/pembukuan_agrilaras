@@ -51,6 +51,21 @@
                 </div>
             @endif
 
+            <div class="row g-2 mb-3">
+                @foreach ([['masuk', 'Masuk'], ['dipakai', 'Keluar (Dipakai)'], ['opname', 'Opname / Koreksi']] as [$kunci, $judul])
+                    <div class="col-6 col-md-4">
+                        <div class="border rounded p-2 h-100 position-relative">
+                            @if ($kunci === 'opname')
+                                <span class="position-absolute top-0 end-0 m-2 text-muted" title="Plus = stok naik. Minus = stok turun." data-bs-toggle="tooltip"><i class="fas fa-info-circle"></i></span>
+                            @endif
+                            <div class="small text-muted">{{ $judul }}</div>
+                            <div class="fs-5 fw-bold"><span class="qty-satuan" data-gr="{{ $ringkasan[$kunci]['gr'] }}">{{ $gr($ringkasan[$kunci]['gr']) }}</span> <span class="small label-satuan">{{ $labelSatuan }}</span></div>
+                            <div class="small text-muted">{{ $ringkasan[$kunci]['kali'] }} kali</div>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+
             <div class="table-responsive">
                 <table class="table table-bordered align-middle text-nowrap">
                     <thead class="table-primary">

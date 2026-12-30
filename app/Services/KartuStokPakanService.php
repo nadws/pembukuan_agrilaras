@@ -120,6 +120,23 @@ class KartuStokPakanService
             ->values();
     }
 
+    /** Jumlah dokumen (nota masuk, batch pemakaian, nomor opname) dan total gr per jenis di periode. */
+    public function ringkasan(Collection $baris): array
+    {
+        $masuk = $baris->where('jenis', 'masuk');
+        $dipakai = $baris->where('jenis', 'dipakai');
+        $opname = $baris->where('jenis', 'opname');
+
+        return [
+            'masuk' => ['kali' => $masuk->flatMap(fn ($r) => $r->notas)->unique()->count(), 'gr' => (float) $masuk->sum('masuk_gr')],
+            'dipakai' => ['kali' => $dipakai->flatMap(fn ($r) => $r->kandang->pluck('jurnal'))->unique()->count(), 'gr' => (float) $dipakai->sum('keluar_gr')],
+            'opname' => [
+                'kali' => $opname->flatMap(fn ($r) => $r->notas)->filter(fn ($n) => str_starts_with($n, 'OPG-'))->unique()->count(),
+                'gr' => (float) $opname->sum('masuk_gr') - (float) $opname->sum('keluar_gr'),
+            ],
+        ];
+    }
+
     private function mutasi(?int $idPakan = null, ?string $sampai = null, ?string $kategori = null): Collection
     {
         return DB::table('stok_produk_perencanaan as s')

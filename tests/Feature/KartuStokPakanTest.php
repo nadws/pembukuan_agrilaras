@@ -98,4 +98,23 @@ class KartuStokPakanTest extends TestCase
         $this->assertSame('300.000', \App\Services\KartuStokPakanService::rpPerSak(3000000, 500000));
         $this->assertSame('-', \App\Services\KartuStokPakanService::rpPerSak(1000, 0));
     }
+
+    public function test_ringkasan_menghitung_dokumen_dan_total_gr(): void
+    {
+        $baris = collect([
+            (object) ['jenis' => 'masuk', 'masuk_gr' => 1000, 'keluar_gr' => 0, 'notas' => ['FP-1'], 'kandang' => collect()],
+            (object) ['jenis' => 'masuk', 'masuk_gr' => 500, 'keluar_gr' => 0, 'notas' => ['FP-2'], 'kandang' => collect()],
+            (object) ['jenis' => 'dipakai', 'masuk_gr' => 0, 'keluar_gr' => 300, 'notas' => [], 'kandang' => collect([(object) ['jurnal' => 'PPH-20261201-1'], (object) ['jurnal' => 'PPH-20261201-2']])],
+            (object) ['jenis' => 'opname', 'masuk_gr' => 0, 'keluar_gr' => 200, 'notas' => ['OPG-20261210-000009'], 'kandang' => collect()],
+        ]);
+
+        $r = app(KartuStokPakanService::class)->ringkasan($baris);
+
+        $this->assertSame(2, $r['masuk']['kali']);
+        $this->assertSame(1500.0, $r['masuk']['gr']);
+        $this->assertSame(2, $r['dipakai']['kali']);
+        $this->assertSame(300.0, $r['dipakai']['gr']);
+        $this->assertSame(1, $r['opname']['kali']);
+        $this->assertSame(-200.0, $r['opname']['gr']);
+    }
 }
