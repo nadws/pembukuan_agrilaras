@@ -6,6 +6,7 @@ use App\Exports\FakturPembelianExport;
 use App\Models\FakturModel;
 use App\Models\ProdukPerencanaan;
 use App\Models\Suplier;
+use App\Services\HargaPakanService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -1087,6 +1088,10 @@ $items = $this->normalisasiItemFaktur($validated['item']);
             'detail.*.qty_diterima' => ['required', 'numeric', 'min:0.01'],
         ]);
 
+        if (in_array($faktur_pembelian->jenis_faktur, ['pakan', 'vitamin'], true)) {
+            app(HargaPakanService::class)->pastikanTerbuka($validated['tanggal_terima']);
+        }
+
         DB::transaction(function () use ($validated, $faktur_pembelian, $qtyDiterimaByProduk, $hargaHppByDetail) {
             $admin = auth()->user()->name ?? 'system';
             $rows = [];
@@ -1140,7 +1145,7 @@ $items = $this->normalisasiItemFaktur($validated['item']);
                     'cek_admin' => $admin,
                     'opname' => 'T',
                     'total_rp' => round($qtyDiterima * $hargaHpp, 2),
-                    'biaya_dll' => round($qtyDiterima * $biayaTambahanPerUnit, 2),
+                    'biaya_dll' => $faktur_pembelian->jenis_faktur === 'pakan' ? 0 : round($qtyDiterima * $biayaTambahanPerUnit, 2), // pakan: sudah termasuk di total_rp
                     'no_nota' => $faktur_pembelian->no_faktur,
                     'h_opname' => 'T',
                     'penyesuaian' => 'T',
@@ -1206,6 +1211,10 @@ $items = $this->normalisasiItemFaktur($validated['item']);
         $qtyDiterimaByNota = $this->qtyDiterimaByNota($fakturs);
         $hargaHppByDetail = $this->hargaHppByDetail($fakturs);
 
+        if ($fakturs->whereIn('jenis_faktur', ['pakan', 'vitamin'])->isNotEmpty()) {
+            app(HargaPakanService::class)->pastikanTerbuka($validated['tanggal_terima']);
+        }
+
         DB::transaction(function () use ($validated, $fakturs, $qtyDiterimaByNota, $hargaHppByDetail) {
             $admin = auth()->user()->name ?? 'system';
             $rows = [];
@@ -1261,7 +1270,7 @@ $items = $this->normalisasiItemFaktur($validated['item']);
                         'cek_admin' => $admin,
                         'opname' => 'T',
                         'total_rp' => round($qtyDiterima * $hargaHpp, 2),
-                        'biaya_dll' => round($qtyDiterima * $biayaTambahanPerUnit, 2),
+                        'biaya_dll' => $faktur->jenis_faktur === 'pakan' ? 0 : round($qtyDiterima * $biayaTambahanPerUnit, 2), // pakan: sudah termasuk di total_rp
                         'no_nota' => $faktur->no_faktur,
                         'h_opname' => 'T',
                         'penyesuaian' => 'T',
@@ -1284,6 +1293,9 @@ $items = $this->normalisasiItemFaktur($validated['item']);
     public function batalkanPenerimaan(FakturModel $faktur_pembelian): RedirectResponse
     {
         $faktur = $faktur_pembelian;
+        if (in_array($faktur->jenis_faktur, ['pakan', 'vitamin'], true)) {
+            app(HargaPakanService::class)->pastikanTerbuka(...DB::table('stok_produk_perencanaan')->where('no_nota', $faktur->no_faktur)->pluck('tgl')->all());
+        }
 
         try {
             DB::transaction(function () use ($faktur) {
@@ -1371,6 +1383,9 @@ $items = $this->normalisasiItemFaktur($validated['item']);
             $details = collect($faktur->detail)->values();
             $totalItem = (float) $details->sum(fn ($detail) => (float) $detail->subtotal);
             $totalBiayaTambahan = (float) collect($faktur->biaya_lain ?? [])->sum('nominal');
+            if ($faktur->jenis_faktur === 'pakan' && app(HargaPakanService::class)->sudahCutOff()) {
+                $totalBiayaTambahan = app(HargaPakanService::class)->biayaTambahanFaktur($faktur->no_faktur, $totalItem) ?? $totalBiayaTambahan;
+            }
             $sisaBiaya = round($totalBiayaTambahan, 2);
 
             foreach ($details as $index => $detail) {

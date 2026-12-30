@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\CutOffPakanService;
 use App\Services\HargaPakanService;
 use App\Services\KartuStokPakanService;
 use Carbon\Carbon;
@@ -9,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class GudangPersediaanController extends Controller
 {
@@ -88,6 +90,131 @@ class GudangPersediaanController extends Controller
             'pakan' => $pakan,
             'satuan' => $kategori === 'pakan' ? $this->satuanTampilan($request) : 'gr',
         ]);
+    }
+
+    /** Halaman cut off: isi fisik per produk, lihat hasil hitungan, lalu simpan. Super admin saja. */
+    public function cutOffPakan(Request $request, CutOffPakanService $cutOff)
+    {
+        abort_unless((string) auth()->user()->posisi_id === '1', 403);
+        $tanggal = Carbon::parse($request->input('tanggal') ?: (DB::table('cutoff_pakan')->max('tanggal') ?: now()->toDateString()))->toDateString();
+        $fisik = $request->has('hitung') ? $this->fisikDariRequest($request) : null;
+        $hitung = $fisik !== null ? $cutOff->hitung($tanggal, $fisik) : null;
+
+        return view('gudang_persediaan.pakan_cutoff', [
+            'title' => 'Cut Off Stok',
+            'tanggal' => $tanggal,
+            'sudahAda' => DB::table('cutoff_pakan')->where('tanggal', $tanggal)->exists(),
+            'tersimpan' => DB::table('cutoff_pakan as c')->join('tb_produk_perencanaan as p', 'p.id_produk', '=', 'c.id_produk')
+                ->where('c.tanggal', $tanggal)->orderBy('p.nm_produk')
+                ->get(['p.nm_produk', 'p.kategori', 'c.sistem_qty', 'c.sistem_rp', 'c.qty_gr', 'c.nilai']),
+            'produk' => $produkCutOff = $this->produkCutOff($request, $tanggal),
+            'hargaAwal' => $this->hargaAwalCutOff($produkCutOff, $tanggal),
+            'semua' => $request->boolean('semua'),
+            'input' => $request->all(),
+            'hitung' => $hitung,
+            'akun' => DB::table('akun_perkiraan')->where('aktif', 1)->orderBy('kode_perkiraan')->get(['id_akun_perkiraan', 'kode_perkiraan', 'nama']),
+            'terakhir' => DB::table('cutoff_pakan')->max('tanggal'),
+            'ringkasan' => $cutOff->ringkasan($tanggal),
+        ]);
+    }
+
+    /** Harga awal per produk = harga beli terakhir: Rp/sak untuk pakan, Rp/satuan untuk obat. */
+    private function hargaAwalCutOff($produk, string $tanggal): array
+    {
+        $harga = app(HargaPakanService::class);
+        $hasil = [];
+        foreach ($produk as $p) {
+            $perGram = $harga->hargaBeliTerakhir($p->id_produk, $tanggal);
+            $nota = DB::table('stok_produk_perencanaan')->where('id_pakan', $p->id_produk)->where('tgl', '<=', $tanggal)
+                ->where('pcs', '>', 0)->where('total_rp', '>', 0)->where('h_opname', 'T')
+                ->orderByDesc('tgl')->orderByDesc('id_stok_telur')->first(['no_nota', 'tgl']);
+            $hasil[$p->id_produk] = [
+                'harga' => $p->kategori === 'pakan' ? round($perGram * HargaPakanService::GRAM_PER_ZAK, 2) : round($perGram, 2),
+                'sumber' => $nota ? $nota->no_nota.' ('.Carbon::parse($nota->tgl)->format('d/m/Y').')' : null,
+            ];
+        }
+
+        return $hasil;
+    }
+
+    /** Default hanya produk yang punya saldo atau sudah diisi; ?semua=1 menampilkan semua. */
+    private function produkCutOff(Request $request, string $tanggal)
+    {
+        $produk = DB::table('tb_produk_perencanaan as p')->leftJoin('tb_satuan as su', 'su.id_satuan', '=', 'p.dosis_satuan')
+            ->whereIn('p.kategori', CutOffPakanService::KATEGORI)->orderBy('p.nm_produk')
+            ->get(['p.id_produk', 'p.nm_produk', 'p.kategori', 'su.nm_satuan as satuan']);
+        if ($request->boolean('semua')) {
+            return $produk;
+        }
+        $harga = app(HargaPakanService::class);
+
+        return $produk->filter(function ($p) use ($request, $tanggal, $harga) {
+            $saldo = $harga->saldo($p->id_produk, $tanggal);
+            $diisi = collect(['qty', 'harga'])->contains(fn ($k) => trim((string) $request->input("$k.$p->id_produk", '')) !== '');
+
+            return abs($saldo->gr) > 0.005 || abs($saldo->rp) > 0.5 || $diisi;
+        })->values();
+    }
+
+    public function storeCutOffPakan(Request $request, CutOffPakanService $cutOff)
+    {
+        abort_unless((string) auth()->user()->posisi_id === '1', 403);
+        $validated = $request->validate([
+            'tanggal' => ['required', 'date'],
+            'akun_lawan_teks' => ['nullable', 'array'],
+        ]);
+        $akunLawan = [];
+        foreach (['pakan', 'obat'] as $grup) {
+            // Teks berbentuk "kode nama"; kode diambil dari awal teks.
+            $kode = trim(explode(' ', trim((string) ($validated['akun_lawan_teks'][$grup] ?? '')))[0] ?? '');
+            if ($kode === '') {
+                continue;
+            }
+            $id = DB::table('akun_perkiraan')->where('kode_perkiraan', $kode)->where('aktif', 1)->value('id_akun_perkiraan');
+            if (! $id) {
+                return back()->withErrors(['akun' => 'Akun lawan "'.$kode.'" tidak ditemukan atau tidak aktif.'])->withInput();
+            }
+            $akunLawan[$grup] = $id;
+        }
+        try {
+            $cutOff->simpan($validated['tanggal'], $this->fisikDariRequest($request), $akunLawan, auth()->user()->name);
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors())->withInput();
+        }
+
+        return redirect()->route('gudang-persediaan.pakan', ['tanggal' => $validated['tanggal']])->with('sukses', 'Cut off tersimpan.');
+    }
+
+    public function batalCutOffPakan(Request $request, CutOffPakanService $cutOff)
+    {
+        abort_unless((string) auth()->user()->posisi_id === '1', 403);
+        $validated = $request->validate(['tanggal' => ['required', 'date']]);
+        try {
+            $cutOff->batal($validated['tanggal']);
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return redirect()->route('gudang-persediaan.pakan')->with('sukses', 'Cut off dibatalkan.');
+    }
+
+    /** qty dalam satuan produk: pakan gr, obat sesuai satuan produk (GR/ML/CC). */
+    private function fisikDariRequest(Request $request): array
+    {
+        $fisik = [];
+        $ids = array_keys((array) $request->input('harga', []));
+        foreach ($ids as $id) {
+            $id = (int) $id;
+            $kategori = DB::table('tb_produk_perencanaan')->where('id_produk', $id)->value('kategori');
+            $harga = (float) str_replace(',', '.', (string) $request->input("harga.$id", 0));
+            // Semua produk: qty dalam satuan produk (pakan = gr, obat = GR/ML/CC sesuai master produk).
+            $qty = (float) str_replace(',', '.', (string) $request->input("qty.$id", 0));
+            if ($qty > 0 || $harga > 0) {
+                $fisik[$id] = ['qty' => $qty, 'harga' => $harga];
+            }
+        }
+
+        return $fisik;
     }
 
     public function jurnalPakan(string $nomor)
@@ -510,11 +637,12 @@ class GudangPersediaanController extends Controller
 
         $hargaPakan = app(HargaPakanService::class);
         $idPakan = DB::table('tb_produk_perencanaan')->where('kategori', 'pakan')->whereIn('id_produk', $validated['produk'])->pluck('id_produk')->all();
-        if ($idPakan) {
+        $idCutOff = DB::table('tb_produk_perencanaan')->whereIn('kategori', CutOffPakanService::KATEGORI)->whereIn('id_produk', $validated['produk'])->pluck('id_produk')->all();
+        if ($idCutOff) {
             $hargaPakan->pastikanTerbuka($validated['tanggal']);
         }
 
-        $opnameId = DB::transaction(function () use ($validated, $hargaPakan, $idPakan) {
+        $opnameId = DB::transaction(function () use ($validated, $hargaPakan, $idPakan, $idCutOff) {
             $now = now();
             $temporaryNumber = 'TMP-' . str()->uuid();
             $opnameId = DB::table('gudang_opname_perencanaan')->insertGetId([
@@ -550,7 +678,11 @@ class GudangPersediaanController extends Controller
                     }
                     return $nilai;
                 });
-                if (in_array((int) $idProduk, $idPakan, true)) {
+                $sesudahCutOff = in_array((int) $idProduk, $idCutOff, true) && $hargaPakan->cutOff((int) $idProduk, $validated['tanggal']);
+                if ($sesudahCutOff) {
+                    $stokSistem = $hargaPakan->saldo((int) $idProduk, $validated['tanggal'])->gr;
+                }
+                if ($sesudahCutOff || in_array((int) $idProduk, $idPakan, true)) {
                     $hargaSatuan = $hargaPakan->harga((int) $idProduk, $validated['tanggal']);
                 } else {
                     $hargaSatuan = $stokSistem > 0 ? max(0, $nilaiSistem / $stokSistem) : $this->historicalUnitCost($idProduk, $validated['tanggal']);
@@ -750,7 +882,16 @@ class GudangPersediaanController extends Controller
                 'p.id_produk', 'p.nm_produk', 'p.kode_accurate', 'p.kategori',
                 's.nm_satuan', DB::raw('COALESCE(m.stok, 0) as stok'),
                 DB::raw('COALESCE(m.nilai_stok, 0) as nilai_stok'),
-            ]);
+            ])
+            ->each(function ($item) use ($tanggal) {
+                $harga = app(HargaPakanService::class);
+                $sampai = $tanggal ?? '9999-12-31';
+                if ($harga->sudahCutOff() && in_array($item->kategori, CutOffPakanService::KATEGORI, true) && $harga->cutOff($item->id_produk, $sampai)) {
+                    $saldo = $harga->saldo($item->id_produk, $sampai);
+                    $item->stok = $saldo->gr;
+                    $item->nilai_stok = $saldo->rp;
+                }
+            });
     }
 
     private function eggStockRows(?string $tanggal = null, ?int $idGudang = null): Collection

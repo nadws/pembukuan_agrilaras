@@ -49,6 +49,9 @@ Route::middleware('auth')->group(function () {
         ->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/pakan', 'pakan')->name('pakan');
+            Route::get('/pakan/cut-off', 'cutOffPakan')->name('pakan.cutoff');
+            Route::post('/pakan/cut-off', 'storeCutOffPakan')->name('pakan.cutoff.store');
+            Route::delete('/pakan/cut-off', 'batalCutOffPakan')->name('pakan.cutoff.batal');
             Route::get('/pakan/jurnal/{nomor}', 'jurnalPakan')->where('nomor', '[A-Za-z0-9._-]+')->name('pakan.jurnal');
             Route::get('/pakan/{idPakan}', 'kartuPakan')->whereNumber('idPakan')->name('pakan.kartu');
             Route::get('/barang-umum', 'barangUmum')->name('barang-umum');

@@ -316,6 +316,7 @@ class PembukuanBaruJurnalUmumController extends Controller
         [$jurnalPenyesuaian, $detailPenyesuaian, $ringkasanPenyesuaian] = $this->jurnalGroupedByTransaction(
             tipeTransaksi: [
                 'Stok Opname',
+                'Cut Off Persediaan Pakan',
                 'Penyusutan Aktiva',
                 'Penyesuaian Aktiva',
                 'Penyesuaian Ayam',
@@ -601,7 +602,7 @@ class PembukuanBaruJurnalUmumController extends Controller
                 'penjualan' => ['Penjualan Telur', 'Penjualan Ayam', 'Penjualan Umum', 'Pelunasan Piutang Telur', 'Pelunasan Piutang Ayam', 'Pelunasan Piutang Umum', 'Setoran Kas Penjualan'],
                 'biaya' => 'Jurnal Biaya',
                 'pembelian-umum' => 'Pembelian Umum',
-                'penyesuaian' => ['Stok Opname', 'Penyusutan Aktiva', 'Penyesuaian Aktiva', 'Penyesuaian Ayam', 'Pemakaian Pakan', 'Pemakaian Pakan Harian', 'Pemakaian Vitamin', 'Pemakaian Vaksin'],
+                'penyesuaian' => ['Stok Opname', 'Cut Off Persediaan Pakan', 'Penyusutan Aktiva', 'Penyesuaian Aktiva', 'Penyesuaian Ayam', 'Pemakaian Pakan', 'Pemakaian Pakan Harian', 'Pemakaian Vitamin', 'Pemakaian Vaksin'],
                 'pembalik-aktiva-gantung' => 'Pembalik Aktiva Gantung',
             ];
 

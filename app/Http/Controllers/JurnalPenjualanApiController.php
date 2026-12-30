@@ -14,7 +14,7 @@ class JurnalPenjualanApiController extends JurnalApiController
 {
     // Sama dengan kelompok "penyesuaian" di PembukuanBaruJurnalUmumController.
     private const TIPE_PENYESUAIAN = [
-        'Stok Opname', 'Penyusutan Aktiva', 'Penyesuaian Aktiva', 'Penyesuaian Ayam',
+        'Stok Opname', 'Cut Off Persediaan Pakan', 'Penyusutan Aktiva', 'Penyesuaian Aktiva', 'Penyesuaian Ayam',
         'Pemakaian Pakan', 'Pemakaian Pakan Harian', 'Pemakaian Vitamin', 'Pemakaian Vaksin',
     ];
 

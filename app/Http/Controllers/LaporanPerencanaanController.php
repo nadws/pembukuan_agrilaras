@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exports\LaporanPerencanaanExport;
+use App\Services\HargaPakanService;
 use App\Services\LaporanPerencanaanService;
 use App\Services\PerencanaanExportService;
 use Illuminate\Http\Request;
@@ -125,8 +126,16 @@ class LaporanPerencanaanController extends Controller
 
     private function stockOptions(): array
     {
-        return DB::table('stok_produk_perencanaan')->select('id_pakan')->selectRaw('SUM(pcs-pcs_kredit) as saldo')
+        $stok = DB::table('stok_produk_perencanaan')->select('id_pakan')->selectRaw('SUM(pcs-pcs_kredit) as saldo')
             ->groupBy('id_pakan')->pluck('saldo', 'id_pakan')->all();
+        $harga = app(HargaPakanService::class);
+        if ($harga->sudahCutOff()) {
+            foreach (DB::table('cutoff_pakan')->distinct()->pluck('id_produk') as $id) {
+                $stok[$id] = $harga->saldo($id, '9999-12-31')->gr;
+            }
+        }
+
+        return $stok;
     }
 
     private function form(string $date, int $kandang, string $mode)
