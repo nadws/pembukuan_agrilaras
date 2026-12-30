@@ -2,12 +2,61 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\RekapPenjualanExport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Maatwebsite\Excel\Facades\Excel;
 
 class Penjualan_umum_cekController extends Controller
 {
+    public function export(Request $r)
+    {
+        $pencarian = trim((string) $r->input('pencarian', ''));
+
+        $rows = DB::table('penjualan_agl as a')
+            ->leftJoin('customer as b', 'b.id_customer', '=', 'a.id_customer')
+            ->leftJoin('tb_produk as p', 'p.id_produk', '=', 'a.id_produk')
+            ->where('a.lokasi', 'mtd')
+            ->whereBetween('a.tgl', [$this->tgl1, $this->tgl2])
+            ->when($pencarian !== '', function ($q) use ($pencarian) {
+                $q->where(function ($s) use ($pencarian) {
+                    $s->where('a.urutan', 'like', "%{$pencarian}%")
+                        ->orWhere('a.nota_manual', 'like', "%{$pencarian}%")
+                        ->orWhere('a.id_customer', 'like', "%{$pencarian}%")
+                        ->orWhere('b.nm_customer', 'like', "%{$pencarian}%");
+                });
+            })
+            ->orderBy('a.tgl')
+            ->orderBy('a.urutan')
+            ->orderBy('a.id_penjualan')
+            ->get([
+                'a.urutan', 'a.tgl', 'a.kode', 'a.nota_manual', 'a.id_customer', 'a.qty', 'a.total_rp', 'a.cek',
+                'b.nm_customer', 'p.nm_produk',
+            ])
+            ->map(fn ($x) => [
+                $x->urutan,
+                $x->tgl,
+                $x->kode ?: 'PUM',
+                $x->nota_manual ?? '-',
+                $x->nm_customer ?: ($x->id_customer ?: '-'),
+                $x->nm_produk ?? '-',
+                (float) $x->qty,
+                (float) $x->total_rp,
+                $x->cek === 'Y' ? 'Sudah Dicek' : 'Belum Dicek',
+            ])
+            ->all();
+
+        return Excel::download(
+            new RekapPenjualanExport(
+                ['Urutan', 'Tanggal', 'Kode', 'Nota Manual', 'Customer', 'Produk', 'Qty', 'Total Rp', 'Status Cek'],
+                $rows,
+                sumCols: [6, 7],
+                formats: [6 => '#,##0.##', 7 => '#,##0'],
+            ),
+            "Penjualan Umum Martadah {$this->tgl1} s.d {$this->tgl2}.xlsx"
+        );
+    }
     protected $tgl1, $tgl2, $period;
     public function __construct(Request $r)
     {

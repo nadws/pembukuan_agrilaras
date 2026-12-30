@@ -9,6 +9,11 @@
             <a href="{{ route('transaksi') }}" class="btn btn-outline-primary btn-sm me-1">
                 <i class="fas fa-arrow-left me-1"></i> Transaksi
             </a>
+            @if(!empty($btnDetail))
+            <a href="{{ route('transaksi.penjualan-telur.export', ['tanggal_awal' => $tanggalAwal, 'tanggal_akhir' => $tanggalAkhir, 'cari' => $cari]) }}" class="btn btn-outline-success btn-sm me-1">
+                <i class="fas fa-file-excel me-1"></i> Export Excel
+            </a>
+            @endif
             @if(!empty($btnBuat))
             <a href="{{ route('transaksi.penjualan-telur.create') }}" class="btn btn-primary btn-sm">
                 <i class="fas fa-plus me-1"></i> Buat Penjualan

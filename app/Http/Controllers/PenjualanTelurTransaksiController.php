@@ -2,11 +2,59 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\PenjualanTelurExport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Maatwebsite\Excel\Facades\Excel;
 
 class PenjualanTelurTransaksiController extends Controller
 {
+    public function export(Request $request)
+    {
+        $tanggalAwal = $request->input('tanggal_awal', date('Y-m-01'));
+        $tanggalAkhir = $request->input('tanggal_akhir', date('Y-m-d'));
+        $cari = trim((string) $request->input('cari', ''));
+
+        // sama dengan filter index, tapi per item (bukan per nota)
+        $rows = DB::table('invoice_telur as i')
+            ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
+            ->leftJoin('customer as c2', 'c2.id_customer', '=', 'i.id_customer2')
+            ->leftJoin('telur_produk as p', 'p.id_produk_telur', '=', 'i.id_produk')
+            ->where('i.lokasi', 'alpa')
+            ->whereBetween('i.tgl', [$tanggalAwal, $tanggalAkhir])
+            ->when($cari !== '', function ($query) use ($cari) {
+                $query->where(function ($search) use ($cari) {
+                    $search->where('i.no_nota', 'like', "%{$cari}%")
+                        ->orWhere('c.nm_customer', 'like', "%{$cari}%")
+                        ->orWhere('c2.nm_customer', 'like', "%{$cari}%");
+                });
+            })
+            ->select(
+                'i.no_nota',
+                'i.tgl',
+                'c.nm_customer',
+                'c2.nm_customer as nm_customer2',
+                'i.tipe',
+                'i.status',
+                'p.nm_telur',
+                'i.pcs',
+                'i.kg_jual',
+                'i.rp_satuan',
+                'i.total_rp'
+            )
+            ->orderBy('i.tgl')
+            ->orderBy('i.no_nota')
+            ->orderBy('i.id_invoice_telur')
+            ->get()
+            ->map(fn ($r) => (array) $r)
+            ->all();
+
+        return Excel::download(
+            new PenjualanTelurExport($rows),
+            "Penjualan Telur {$tanggalAwal} s.d {$tanggalAkhir}.xlsx"
+        );
+    }
+
     public function index(Request $request)
     {
         $tanggalAwal = $request->input('tanggal_awal', date('Y-m-01'));

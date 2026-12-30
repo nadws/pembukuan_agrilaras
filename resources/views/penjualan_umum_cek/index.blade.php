@@ -2,7 +2,10 @@
     <x-slot name="cardHeader">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
             <div><h5 class="mb-1">Penjualan Umum Martadah</h5><small class="text-muted">Data penjualan umum dari lokasi Martadah</small></div>
-            <a href="{{ route('penjualan_martadah') }}" class="btn btn-outline-primary btn-sm"><i class="fas fa-arrow-left me-1"></i> Penjualan Martadah</a>
+            <div>
+                <a href="{{ route('penjualan_umum_cek_export', request()->query()) }}" class="btn btn-outline-success btn-sm me-1"><i class="fas fa-file-excel me-1"></i> Export Excel</a>
+                <a href="{{ route('penjualan_martadah') }}" class="btn btn-outline-primary btn-sm"><i class="fas fa-arrow-left me-1"></i> Penjualan Martadah</a>
+            </div>
         </div>
     </x-slot>
 

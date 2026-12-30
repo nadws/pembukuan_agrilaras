@@ -12,6 +12,10 @@ class LaporanPerencanaanService
 
     public const TABLES = ['tb_pakan_perencanaan', 'tb_obat_perencanaan', 'tb_karung_perencanaan', 'tb_vaksin_perencanaan'];
 
+    public function __construct(private HargaPakanService $harga)
+    {
+    }
+
     public function exists(string $date, int $kandang): bool
     {
         foreach (array_merge(self::TABLES, ['stok_produk_perencanaan']) as $table) {
@@ -56,6 +60,7 @@ class LaporanPerencanaanService
     public function save(array $input, string $date, int $kandang, bool $correction, string $admin): bool
     {
         $this->assertTransactionalTables();
+        $this->harga->pastikanTerbuka($date);
         $lock = DB::selectOne('SELECT GET_LOCK(?, 10) as acquired', ['laporan-perencanaan:'.DB::connection()->getDatabaseName()]);
         if ((int) $lock->acquired !== 1) {
             $this->fail('Perencanaan sedang disimpan. Coba kembali.');
@@ -109,13 +114,13 @@ class LaporanPerencanaanService
                 foreach ($usage as $id => $quantity) {
                     $this->assertAmount($quantity, 'Pemakaian stok');
                     $rows = DB::table('stok_produk_perencanaan')->where('id_pakan', $id)->orderBy('tgl')->orderBy('id_stok_telur')->lockForUpdate()->get();
-                    $this->assertStock($rows, $oldIds, $date, $quantity, $products[$id]->nm_produk);
+                    $this->assertStock($this->sejakCutOff($rows, $id, $date), $oldIds, $date, $quantity, $products[$id]->nm_produk);
                     $purchases = $rows->filter(fn ($s) => $s->tgl >= '2023-01-01' && $s->tgl <= $date && $s->pcs > 0 && $s->admin !== 'import' && $s->h_opname === 'T');
                     $pcs = (float) $purchases->sum('pcs');
-                    if ($pcs <= 0 || (float) $purchases->sum('total_rp') <= 0) {
+                    if ($products[$id]->kategori !== 'pakan' && ($pcs <= 0 || (float) $purchases->sum('total_rp') <= 0)) {
                         $this->fail('Harga pembelian tidak tersedia: '.$products[$id]->nm_produk.'.');
                     }
-                    $value = round($quantity * (float) $purchases->sum('total_rp') / $pcs, 2);
+                    $value = $this->harga->nilaiPakai($id, $date, $quantity, $oldIds);
                     $this->assertAmount($value, 'Nilai stok');
                     $prior = $oldStock->where('id_pakan', $id);
                     $stockRows[] = $scope + ['id_pakan' => $id, 'pcs' => 0, 'pcs_kredit' => $quantity, 'total_rp' => $value,
@@ -138,15 +143,7 @@ class LaporanPerencanaanService
                 DB::table('tb_karung_perencanaan')->insert($scope + ['karung' => $bags, 'gr' => floor($total / ($bags * 1000)),
                     'gr2' => round(($total / ($bags * 1000) - floor($total / ($bags * 1000))) * 10, 2), 'no_nota' => $note, 'admin' => $admin]);
                 DB::table('stok_produk_perencanaan')->insert($stockRows);
-                $costs = [];
-                $journalStock = DB::table('stok_produk_perencanaan as s')->join('tb_produk_perencanaan as p', 'p.id_produk', '=', 's.id_pakan')
-                    ->where('s.tgl', $date)->where('s.id_kandang', $kandang)->where('s.pcs', 0)->where('s.pcs_kredit', '>', 0)
-                    ->whereIn('p.kategori', self::CATEGORIES)->get(['p.kategori', 's.total_rp']);
-                foreach ($journalStock as $row) {
-                    $bucket = $row->kategori === 'pakan' ? 'pakan' : 'obat';
-                    $costs[$bucket] = ($costs[$bucket] ?? 0) + $row->total_rp;
-                }
-                $this->journal($date, $kandang, $costs);
+                $this->syncJurnal($date, $kandang);
                 foreach ($input['vaksin'] ?? [] as $row) {
                     if (! empty($row['id_produk'])) {
                         $this->addVaccine((int) $row['id_produk'], (float) $row['stok'], trim((string) ($row['keterangan'] ?? '')), $date, $kandang, $admin);
@@ -158,6 +155,20 @@ class LaporanPerencanaanService
         } finally {
             DB::select('SELECT RELEASE_LOCK(?)', ['laporan-perencanaan:'.DB::connection()->getDatabaseName()]);
         }
+    }
+
+    /** Tulis ulang jurnal pemakaian harian dari nilai stok kandang pada tanggal itu. */
+    public function syncJurnal(string $date, int $kandang): void
+    {
+        $costs = [];
+        $journalStock = DB::table('stok_produk_perencanaan as s')->join('tb_produk_perencanaan as p', 'p.id_produk', '=', 's.id_pakan')
+            ->where('s.tgl', $date)->where('s.id_kandang', $kandang)->where('s.pcs', 0)->where('s.pcs_kredit', '>', 0)
+            ->whereIn('p.kategori', self::CATEGORIES)->get(['p.kategori', 's.total_rp']);
+        foreach ($journalStock as $row) {
+            $bucket = $row->kategori === 'pakan' ? 'pakan' : 'obat';
+            $costs[$bucket] = ($costs[$bucket] ?? 0) + $row->total_rp;
+        }
+        $this->journal($date, $kandang, $costs);
     }
 
     private function calculate(array $input, float $population, $products): array
@@ -276,6 +287,18 @@ class LaporanPerencanaanService
                 $this->fail('Detail dan stok lama tidak cocok (produk '.$id.'). Rekonsiliasi diperlukan; stok lain tidak dihapus.');
             }
         }
+    }
+
+    /** Sesudah cut off, stok dihitung dari saldo fisiknya; tanpa cut off baris tidak berubah. */
+    private function sejakCutOff($rows, int $id, string $date)
+    {
+        $cutOff = $this->harga->cutOff($id, $date);
+        if (! $cutOff) {
+            return $rows;
+        }
+
+        return $rows->where('tgl', '>', $cutOff->tanggal)
+            ->prepend((object) ['id_stok_telur' => 0, 'tgl' => $cutOff->tanggal, 'pcs' => (float) $cutOff->qty_gr, 'pcs_kredit' => 0]);
     }
 
     private function assertStock($rows, array $oldIds, string $date, float $quantity, string $name): void

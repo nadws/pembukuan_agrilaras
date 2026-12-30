@@ -245,6 +245,7 @@ Route::middleware('auth')->group(function () {
         ->name('transaksi.penjualan-telur.')
         ->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/export', 'export')->name('export');
             Route::get('/create', 'create')->name('create');
             Route::post('/', 'store')->name('store');
             Route::get('/{noNota}/detail', 'detail')->name('detail');
@@ -663,6 +664,7 @@ Route::middleware('auth')->group(function () {
         ->name('penjualan_ayam.')
         ->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/export', 'export')->name('export');
             Route::get('/cek', 'cek')->name('cek');
             Route::post('/save_cek', 'save_cek')->name('save_cek');
             Route::get('/penyetoran', 'penyetoran')->name('penyetoran');
@@ -702,6 +704,7 @@ Route::middleware('auth')->group(function () {
 
     Route::controller(Penjualan_martadah_alpaController::class)->group(function () {
         Route::get('/penjualan_martadah_cek', 'index')->name('penjualan_martadah_cek');
+        Route::get('/penjualan_martadah_export', 'export')->name('penjualan_martadah_export');
         Route::get('/detail_penjualan_mtd', 'detail_penjualan_mtd')->name('detail_penjualan_mtd');
         Route::get('/terima_invoice_mtd', 'terima_invoice_mtd')->name('terima_invoice_mtd');
         Route::get('/tbh_pembayaran_martadah', 'tbh_pembayaran_martadah')->name('tbh_pembayaran_martadah');
@@ -723,6 +726,7 @@ Route::middleware('auth')->group(function () {
     Route::controller(Penjualan_umum_cekController::class)->group(function () {
         Route::get('/penjualan-martadah/umum', 'index')->name('penjualan_martadah_umum');
         Route::get('/penjualan_umum_cek', 'index')->name('penjualan_umum_cek');
+        Route::get('/penjualan_umum_cek_export', 'export')->name('penjualan_umum_cek_export');
         Route::get('/detail_penjualan_umum_mtd/{urutan}', 'detailMartadah')->name('penjualan_umum_mtd.detail');
         Route::get('/penyetoran_penjualan_umum', 'penyetoran')->name('penyetoran_penjualan_umum');
         Route::get('/penjualan_umum_perencanaan_setor', 'perencanaan_setor')->name('penjualan_umum_perencanaan_setor');

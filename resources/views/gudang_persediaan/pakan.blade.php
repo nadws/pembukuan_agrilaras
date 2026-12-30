@@ -28,6 +28,9 @@
                     <input type="date" id="tanggal" name="tanggal" value="{{ $tanggal }}" class="form-control form-control-sm">
                 </div>
                 <button class="btn btn-sm btn-primary">Tampilkan</button>
+                @if ((string) auth()->user()->posisi_id === '1')
+                    <a href="{{ route('gudang-persediaan.pakan.cutoff') }}" class="btn btn-sm btn-outline-primary">Cut off stok</a>
+                @endif
             </form>
 
             @if ($kategori === 'pakan')

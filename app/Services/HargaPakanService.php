@@ -86,7 +86,7 @@ class HargaPakanService
         if (! $beli) {
             $cutOff = $this->cutOff($idPakan, $tgl);
 
-            return (float) ($cutOff->harga_sak ?? 0) / self::GRAM_PER_ZAK;
+            return (float) ($cutOff->harga_sak ?? 0) / $this->pembagiHarga($idPakan);
         }
         $faktur = DB::table('faktur_pembelian as f')->join('faktur_pembelian_detail as d', 'd.faktur_pembelian_id', '=', 'f.id')
             ->where('f.no_faktur', $beli->no_nota)->where('f.jenis_faktur', 'pakan')->get(['d.pakan_id', 'd.qty', 'd.subtotal']);
@@ -132,6 +132,14 @@ class HargaPakanService
                 throw ValidationException::withMessages(['tanggal' => 'Stok pakan sampai '.date('d-m-Y', strtotime($tutup)).' sudah cut off dan tidak bisa diubah.']);
             }
         }
+    }
+
+    /** harga_sak pakan per sak (dibagi 50.000 gr); obat sudah per satuan stok. */
+    private function pembagiHarga(int $idPakan): int
+    {
+        $kategori = DB::table('tb_produk_perencanaan')->where('id_produk', $idPakan)->value('kategori');
+
+        return $kategori === 'pakan' ? self::GRAM_PER_ZAK : 1;
     }
 
     private function hargaLama(int $idPakan, string $tgl): float

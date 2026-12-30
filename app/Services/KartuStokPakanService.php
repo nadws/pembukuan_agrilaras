@@ -46,14 +46,15 @@ class KartuStokPakanService
     {
         $mutasi = $this->mutasi(null, $sampai, $kategori)->groupBy('id_pakan');
         $belumDatang = $this->belumDatang(null, $sampai)->groupBy('id_pakan');
+        $cutOff = $this->cutOff(null, $sampai)->groupBy('id_produk');
 
         return DB::table('tb_produk_perencanaan as p')
             ->leftJoin('tb_satuan as su', 'su.id_satuan', '=', 'p.dosis_satuan')
             ->where('p.kategori', $kategori)
             ->orderBy('p.nm_produk')
             ->get(['p.id_produk', 'p.nm_produk', 'su.nm_satuan as satuan'])
-            ->map(function ($pakan) use ($mutasi, $belumDatang) {
-                $akhir = $this->hitungKartu($mutasi->get($pakan->id_produk, collect()))->last();
+            ->map(function ($pakan) use ($mutasi, $belumDatang, $cutOff) {
+                $akhir = $this->hitungKartu($mutasi->get($pakan->id_produk, collect()), $cutOff->get($pakan->id_produk))->last();
                 $pending = $belumDatang->get($pakan->id_produk, collect());
 
                 $pakan->stok_gr = $akhir->saldo_gr ?? 0;
@@ -72,7 +73,7 @@ class KartuStokPakanService
     /** Seluruh baris kartu sejak awal, agar saldo periode mana pun tetap benar. */
     public function kartu(int $idPakan): Collection
     {
-        return $this->hitungKartu($this->mutasi($idPakan));
+        return $this->hitungKartu($this->mutasi($idPakan), $this->cutOff($idPakan));
     }
 
     /**
@@ -156,7 +157,20 @@ class KartuStokPakanService
      * yaitu nilai yang sudah dijurnal saat transaksi disimpan. Saldo Rp berjalan
      * = saldo sebelumnya + debit - kredit.
      */
-    private function hitungKartu(Collection $mutasi): Collection
+    /** Saldo awal hasil cut off. Kosong bila belum pernah cut off, sehingga kartu dihitung seperti biasa. */
+    private function cutOff(?int $idPakan = null, ?string $sampai = null): Collection
+    {
+        if (! Schema::hasTable('cutoff_pakan')) {
+            return collect();
+        }
+
+        return DB::table('cutoff_pakan')
+            ->when($idPakan, fn ($query) => $query->where('id_produk', $idPakan))
+            ->when($sampai, fn ($query) => $query->where('tanggal', '<=', $sampai))
+            ->get(['id_produk', 'tanggal', 'qty_gr', 'nilai']);
+    }
+
+    private function hitungKartu(Collection $mutasi, ?Collection $cutOff = null): Collection
     {
         $urutan = ['masuk' => 1, 'dipakai' => 2, 'opname' => 3, 'koreksi' => 3];
         $grup = $mutasi
@@ -171,13 +185,31 @@ class KartuStokPakanService
                 };
 
                 return $row->tgl.'|'.$urutan[$jenis].'|'.$jenis;
-            })
-            ->sortKeys();
+            });
+        // Baris cut off selalu paling akhir di tanggalnya: saldo diganti hasil hitung fisik.
+        foreach ($cutOff ?? [] as $c) {
+            $grup->put($c->tanggal.'|9|opname', collect([$c]));
+        }
+        $grup = $grup->sortKeys();
 
         $saldoGr = $saldoRp = 0.0;
 
         return $grup->map(function (Collection $rows, string $kunci) use (&$saldoGr, &$saldoRp) {
-            [$tgl, , $jenis] = explode('|', $kunci);
+            [$tgl, $urut, $jenis] = explode('|', $kunci);
+            if ($urut === '9') {
+                $selisihGr = round((float) $rows->first()->qty_gr - $saldoGr, 4);
+                $selisihRp = round((float) $rows->first()->nilai - $saldoRp, 2);
+                $saldoGr = (float) $rows->first()->qty_gr;
+                $saldoRp = (float) $rows->first()->nilai;
+                $nomor = 'CUT-'.str_replace('-', '', $tgl);
+
+                return (object) [
+                    'tgl' => $tgl, 'jenis' => $jenis, 'nota' => $nomor, 'notas' => [$nomor],
+                    'masuk_gr' => max(0, $selisihGr), 'keluar_gr' => max(0, -$selisihGr),
+                    'debit' => max(0, $selisihRp), 'kredit' => max(0, -$selisihRp),
+                    'saldo_gr' => $saldoGr, 'saldo_rp' => $saldoRp, 'kandang' => collect(),
+                ];
+            }
             $masukGr = (float) $rows->sum('pcs');
             $keluarGr = (float) $rows->sum('pcs_kredit');
             // total_rp faktur (FP-) sudah termasuk biaya tambahan; data lama belum, jadi ditambah biaya_dll.
