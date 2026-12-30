@@ -36,10 +36,29 @@ class LaporanPendapatanController extends Controller
         $totals = $this->totals($allRows);
         $summary = $this->productSummary($allRows);
         $paySummary = $this->paymentSummary($allRows);
-        $telurSummary = $summary->firstWhere('tipe', 'telur');
+        // Per jenis untuk tabel; total gabungan untuk baris Total & rata-rata global (dipakai tanda merah).
+        $telurPerJenis = $summary->where('tipe', 'telur')->values();
+        $telurSummary = $telurPerJenis->isEmpty() ? null : [
+            'produk' => 'Telur', 'tipe' => 'telur',
+            'pcs' => $telurPerJenis->sum('pcs'), 'kg' => $telurPerJenis->sum('kg'),
+            'qty_setara' => $telurPerJenis->sum('qty_setara'), 'satuan' => 'kg',
+            'total' => $telurPerJenis->sum('total'),
+            'rata2' => $telurPerJenis->sum('qty_setara') > 0 ? $telurPerJenis->sum('total') / $telurPerJenis->sum('qty_setara') : 0,
+        ];
         $summaryLain = $summary->where('tipe', '!=', 'telur')->values();
         $telurRows = $allRows->where('kategori', 'telur');
         $telurDetail = $this->telurDetail($tanggalAwal, $tanggalAkhir, $telurRows);
+        // Pembanding merah: nota per pcs dibandingkan rata-rata jenisnya sendiri (harga per butir),
+        // nota per kg dibandingkan rata-rata global telur (harga per kg).
+        $rataPerJenis = $telurPerJenis->pluck('rata2', 'produk');
+        $rataGlobal = (float) ($telurSummary['rata2'] ?? 0);
+        $telurDetail = $telurDetail->map(function ($d) use ($rataPerJenis, $rataGlobal) {
+            $perPcs = $d['kg'] == 0 && $d['pcs'] > 0 && $rataPerJenis->has($d['produk']);
+            $d['ref'] = $perPcs ? (float) $rataPerJenis[$d['produk']] : $rataGlobal;
+            $d['ref_label'] = $perPcs ? 'rata-rata '.$d['produk'].' (per pcs)' : 'rata-rata global (per kg)';
+            $d['merah'] = $d['ref'] > 0 && abs($d['rata2'] - $d['ref']) >= 10000;
+            return $d;
+        });
 
         $page = max(1, (int) $request->input('page', 1));
         $paginated = new LengthAwarePaginator(
@@ -64,6 +83,7 @@ class LaporanPendapatanController extends Controller
             'perPage' => $perPage,
             'summary' => $summary,
             'telurSummary' => $telurSummary,
+            'telurPerJenis' => $telurPerJenis,
             'summaryLain' => $summaryLain,
             'telurDetail' => $telurDetail,
             'paySummary' => $paySummary,
@@ -382,29 +402,35 @@ class LaporanPendapatanController extends Controller
 
         $telurRows = $rows->where('kategori', 'telur');
         if ($telurRows->isNotEmpty()) {
-            $telur = DB::table('invoice_telur as i')
+            // Per jenis telur (bukan satu baris gabungan). Qty setara: 1 butir = 63 gram.
+            $perJenis = DB::table('invoice_telur as i')
+                ->join('telur_produk as p', 'p.id_produk_telur', '=', 'i.id_produk')
                 ->whereIn('i.no_nota', $telurRows->pluck('no_nota')->unique()->all())
                 ->whereIn('i.lokasi', $telurRows->pluck('lokasi_raw')->unique()->all())
+                ->groupBy('p.nm_telur')
+                ->orderBy('p.nm_telur')
+                ->selectRaw('p.nm_telur as produk')
                 ->selectRaw("SUM(CASE WHEN UPPER(i.tipe) = 'PCS' THEN i.pcs ELSE 0 END) as pcs")
                 ->selectRaw("SUM(CASE WHEN UPPER(i.tipe) = 'KG' THEN i.kg_jual ELSE 0 END) as kg")
                 ->selectRaw('SUM(i.total_rp) as total')
-                ->first();
-            $pcsTelur = (float) ($telur->pcs ?? 0);
-            $kgTelur = (float) ($telur->kg ?? 0);
-            $totalTelur = (float) ($telur->total ?? 0);
-            // 1 butir = 63 gram -> kg setara agar rata-rata Rp/Kg gabungan valid.
-            $qtySetaraTelur = $kgTelur + $pcsTelur * 63 / 1000;
-            $summary->push([
-                'produk' => 'Telur',
-                'tipe' => 'telur',
-                'tipe_jual' => 'CAMPURAN',
-                'pcs' => $pcsTelur,
-                'kg' => $kgTelur,
-                'qty_setara' => $qtySetaraTelur,
-                'rata2' => $qtySetaraTelur > 0 ? $totalTelur / $qtySetaraTelur : 0,
-                'satuan' => 'kg',
-                'total' => $totalTelur,
-            ]);
+                ->get();
+            foreach ($perJenis as $t) {
+                $pcs = (float) $t->pcs;
+                $kg = (float) $t->kg;
+                $total = (float) $t->total;
+                $qtySetara = $kg + $pcs * 63 / 1000;
+                $summary->push([
+                    'produk' => $t->produk,
+                    'tipe' => 'telur',
+                    'tipe_jual' => 'CAMPURAN',
+                    'pcs' => $pcs,
+                    'kg' => $kg,
+                    'qty_setara' => $qtySetara,
+                    'rata2' => $qtySetara > 0 ? $total / $qtySetara : 0,
+                    'satuan' => 'kg',
+                    'total' => $total,
+                ]);
+            }
         }
 
         $ayamRows = $rows->where('kategori', 'ayam');
@@ -534,11 +560,14 @@ class LaporanPendapatanController extends Controller
 
         $items = DB::table('invoice_telur as i')
             ->leftJoin('customer as c', 'c.id_customer', '=', 'i.id_customer')
+            ->join('telur_produk as p', 'p.id_produk_telur', '=', 'i.id_produk')
             ->whereIn('i.no_nota', $telurRows->pluck('no_nota')->unique()->all())
             ->whereIn('i.lokasi', $telurRows->pluck('lokasi_raw')->unique()->all())
             ->whereBetween('i.tgl', [$tanggalAwal, $tanggalAkhir])
-            ->groupBy('i.no_nota', 'i.lokasi', 'i.tgl')
+            // Per nota per jenis telur.
+            ->groupBy('i.no_nota', 'i.lokasi', 'i.tgl', 'p.nm_telur')
             ->select('i.no_nota', 'i.lokasi', 'i.tgl')
+            ->selectRaw('p.nm_telur as produk')
             ->selectRaw('MAX(c.nm_customer) as customer')
             ->selectRaw("SUM(CASE WHEN UPPER(i.tipe) = 'PCS' THEN i.pcs ELSE 0 END) as pcs")
             ->selectRaw("SUM(CASE WHEN UPPER(i.tipe) = 'KG' THEN i.kg_jual ELSE 0 END) as kg")
@@ -555,6 +584,7 @@ class LaporanPendapatanController extends Controller
 
             return [
                 'no_nota' => (string) $item->no_nota,
+                'produk' => (string) $item->produk,
                 'tgl' => (string) $item->tgl,
                 'lokasi' => $this->lokasiLabel((string) ($item->lokasi ?? '')),
                 'lokasi_raw' => (string) ($item->lokasi ?? ''),
